@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.techsenger.jeditermfx.core.TerminalColor;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 class TerminalSettingsTest {
@@ -39,6 +40,25 @@ class TerminalSettingsTest {
     void findMatchIsNotPureYellow() {
         var match = new TerminalSettings().getFoundPatternColor().getBackground();
         assertTrue(luminance(match) < luminance(TerminalColor.rgb(255, 255, 0)) * 0.6, "match too bright");
+    }
+
+    @Test
+    void copyOnSelectIsOnByDefault() {
+        assertTrue(new TerminalSettings(dev.kamil.fabric.settings.AppSettings.inMemory()).copyOnSelect());
+    }
+
+    @Test
+    void copyAndPasteKeys() {
+        Assumptions.assumeFalse(System.getProperty("os.name").toLowerCase().contains("mac"));
+        var settings = new TerminalSettings();
+        var copy = settings.getCopyActionPresentation().getKeyCombinations().stream().map(Object::toString).toList();
+        var paste = settings.getPasteActionPresentation().getKeyCombinations().stream().map(Object::toString).toList();
+        assertTrue(copy.contains("Shift+Ctrl+C"), copy.toString());
+        assertTrue(copy.contains("Ctrl+Insert"), copy.toString());
+        assertTrue(copy.contains("Ctrl+C"), copy.toString());
+        assertTrue(paste.contains("Shift+Ctrl+V"), paste.toString());
+        assertTrue(paste.contains("Shift+Insert"), paste.toString());
+        assertFalse(paste.contains("Ctrl+V"), paste.toString());
     }
 
     /** Relative luminance (sRGB, WCAG): 0 black, 1 white. */

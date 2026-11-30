@@ -1,15 +1,9 @@
 package dev.kamil.fabric;
 
-import dev.kamil.fabric.bodydouble.BodyDoubleWindow;
-import dev.kamil.fabric.english.EnglishWindow;
-import dev.kamil.fabric.notes.NotesWindow;
 import dev.kamil.fabric.quotes.QuoteBar;
 import dev.kamil.fabric.processes.ProcessesWindow;
-import dev.kamil.fabric.tasks.TasksWindow;
 import dev.kamil.fabric.git.ChangesWindow;
 import dev.kamil.fabric.git.GitBranch;
-import dev.kamil.fabric.search.TranscriptSearchWindow;
-import dev.kamil.fabric.session.SavedSession;
 import dev.kamil.fabric.git.GitRepo;
 import dev.kamil.fabric.session.Account;
 import dev.kamil.fabric.session.AgentsPanel;
@@ -18,13 +12,12 @@ import dev.kamil.fabric.session.HistoryWindow;
 import dev.kamil.fabric.session.ProjectPicker;
 import dev.kamil.fabric.claude.ClaudeEvents;
 import dev.kamil.fabric.claude.Notifier;
+import dev.kamil.fabric.claude.usage.CodeBlocks;
 import dev.kamil.fabric.claude.usage.SessionTranscripts;
 import dev.kamil.fabric.claude.usage.TranscriptMarkdown;
 import dev.kamil.fabric.claude.usage.TranscriptUsage;
 import dev.kamil.fabric.claude.usage.QuotaClient;
 import dev.kamil.fabric.claude.usage.UsageView;
-import dev.kamil.fabric.snippets.SnippetPicker;
-import dev.kamil.fabric.snippets.SnippetStore;
 import dev.kamil.fabric.ssh.SshConfig;
 import dev.kamil.fabric.ssh.SshHostStore;
 import dev.kamil.fabric.ssh.SshPicker;
@@ -35,6 +28,7 @@ import dev.kamil.fabric.session.RecentProjects;
 import dev.kamil.fabric.session.SessionSidebar;
 import dev.kamil.fabric.session.SessionStore;
 import dev.kamil.fabric.session.Tool;
+import dev.kamil.fabric.terminal.CommandPicker;
 import dev.kamil.fabric.terminal.TerminalTab;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -65,6 +59,7 @@ public final class FabricManagerApp extends Application {
     private final TabPane tabs = new TabPane();
     private final Database db = Database.standard().migrate();
     private QuoteBar quoteBar;
+    private static final String ALWAYS_ON_TOP = "window.alwaysOnTop";
     private final AppSettings settings = AppSettings.use(new AppSettings(db));
     private final RecentProjects recent = new RecentProjects(db,
             Path.of(System.getProperty("user.home")).resolve(".config/fabric-manager/recent")).load();
@@ -91,6 +86,7 @@ public final class FabricManagerApp extends Application {
             Dialogs.logFailure(() -> store.ended(sessionId));
         }
     };
+    private final java.util.List<dev.kamil.fabric.terminal.TerminalWindow> shellWindows = new java.util.ArrayList<>();
     private final BorderPane root = new BorderPane(tabs);
     private final dev.kamil.fabric.toast.Toasts toasts = new dev.kamil.fabric.toast.Toasts();
     private final Notifier notifier = Notifier.system(
@@ -98,12 +94,13 @@ public final class FabricManagerApp extends Application {
     private dev.kamil.fabric.water.WaterReminder waterReminder;
     private SessionSidebar sidebar;
     private AgentsPanel agentsPanel;
+    private dev.kamil.fabric.session.LiveMapPanel liveMapPanel;
+    private final dev.kamil.fabric.claude.live.LiveBoards liveBoards = new dev.kamil.fabric.claude.live.LiveBoards();
     private OverviewGrid overview;
     private final javafx.scene.control.Label statusText = new javafx.scene.control.Label();
     private final java.util.Map<String, String> contextLabels = new java.util.concurrent.ConcurrentHashMap<>();
     private Stage stage;
     private ClaudeEvents.Watcher watcher;
-    private final SnippetStore snippets = new SnippetStore(db);
     private final SshHostStore sshHosts = new SshHostStore(db);
     private final QuotaClient quotaClient = new QuotaClient();
     private final UsageView usageView = new UsageView();
@@ -119,17 +116,13 @@ public final class FabricManagerApp extends Application {
     @Override
     public void start(Stage stage) {
         this.stage = stage;
-        Dialogs.logFailure(snippets::seedIfEmpty);
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.ALL_TABS);
+        tabs.setTabDragPolicy(TabPane.TabDragPolicy.REORDER);
         // No tabs: the window stays open as the main menu (sidebar buttons and shortcuts).
         var empty = new javafx.scene.control.Label("""
             Ctrl+Shift+N   new session (pick a project)
             Ctrl+Shift+T   shell
-            Ctrl+Shift+S   snippets
-            Ctrl+Shift+J   notes
-            Ctrl+Shift+K   tasks
             Ctrl+Shift+P   processes
-            Ctrl+Shift+V   body double video
             Ctrl+Shift+Q   quotes
             F1             all keys""");
         empty.getStyleClass().add("empty-hint");
@@ -156,11 +149,17 @@ public final class FabricManagerApp extends Application {
         sidebar.setOnDuplicate(this::duplicate);
         sidebar.setOnPin((tab, pinned) ->
                 Dialogs.attempt(stage, "Cannot pin the session", () -> store.setPinned(tab.sessionId(), pinned)));
-        sidebar.setOnNewInProject(dir -> open(Tool.defaultTool(), dir, currentAccount()));
+        sidebar.setOnNewInProject(dir -> open(Tool.defaultTool(), dir, recent.accountFor(dir)));
         sidebar.setUsageView(usageView, usageView.summaryProperty());
         root.setLeft(sidebar);
         agentsPanel = new AgentsPanel(tabs, contextLabels::get);
-        root.setRight(settings.getBoolean(SettingsWindow.SHOW_AGENTS, true) ? agentsPanel : null);
+        liveMapPanel = new dev.kamil.fabric.session.LiveMapPanel(tabs,
+                tab -> tab instanceof TerminalTab t ? liveBoards.get(t.sessionId()) : java.util.Optional.empty(),
+                tab -> tab instanceof TerminalTab t ? contextPercent(contextLabels.get(t.sessionId()))
+                        : java.util.OptionalDouble.empty(),
+                System::currentTimeMillis);
+        setRightPanels(settings.getBoolean(SettingsWindow.SHOW_AGENTS, true),
+                settings.getBoolean(SettingsWindow.SHOW_LIVE_MAP, false));
         settings.addListener(key -> {
             if (key.startsWith("account.")) {
                 javafx.application.Platform.runLater(this::refreshViews);
@@ -169,8 +168,10 @@ public final class FabricManagerApp extends Application {
         tabs.getTabs().addListener((javafx.collections.ListChangeListener<Tab>) c -> {
             while (c.next()) {
                 for (var removed : c.getRemoved()) {
-                    if (removed instanceof TerminalTab t && t.sessionId() != null) {
+                    // A drag reorder removes and re-adds the tab: only a tab that is gone is forgotten.
+                    if (removed instanceof TerminalTab t && t.sessionId() != null && !tabs.getTabs().contains(t)) {
                         contextLabels.remove(t.sessionId());
+                        liveBoards.remove(t.sessionId());
                         transcripts.remove(t.sessionId());
                         sidebar.forget(t.sessionId());
                     }
@@ -230,6 +231,7 @@ public final class FabricManagerApp extends Application {
                 e.consume();
             }
         });
+        stage.setAlwaysOnTop(settings.getBoolean(ALWAYS_ON_TOP, false));
         stage.show();
         waterReminder = new dev.kamil.fabric.water.WaterReminder(toasts,
                 new dev.kamil.fabric.water.WaterStore(dev.kamil.fabric.water.WaterStore.standardDir()));
@@ -274,6 +276,9 @@ public final class FabricManagerApp extends Application {
             watcher.close();
         }
         tabs.getTabs().clear();
+        for (var w : new java.util.ArrayList<>(shellWindows)) {
+            w.close();
+        }
         // pty reader threads are not daemons
         System.exit(0);
     }
@@ -282,7 +287,7 @@ public final class FabricManagerApp extends Application {
         var accelerators = scene.getAccelerators();
         // Each sidebar button and its shortcut run the same action.
         var actions = new java.util.ArrayList<SessionSidebar.Action>();
-        // Snippets, Worktree and Changes act on the selected session: disabled while no terminal tab is selected
+        // Changes acts on the selected session: disabled while no terminal tab is selected
         var hasSession = javafx.beans.binding.Bindings.createBooleanBinding(
                 () -> tabs.getSelectionModel().getSelectedItem() instanceof TerminalTab,
                 tabs.getSelectionModel().selectedItemProperty());
@@ -293,46 +298,49 @@ public final class FabricManagerApp extends Application {
         };
         add.accept(Shortcut.NEW, new SessionSidebar.Action(SessionSidebar.Group.PRIMARY, "+", "New", Shortcut.NEW.tooltip(), this::pick));
         add.accept(Shortcut.SHELL, new SessionSidebar.Action(SessionSidebar.Group.PRIMARY, ">_", "Shell", Shortcut.SHELL.tooltip(),
-                () -> open(Tool.SHELL, currentDirectory(), currentAccount())));
+                () -> {
+                    var dir = currentDirectory();
+                    openShellWindow(dir, recent.accountFor(dir));
+                }));
         add.accept(Shortcut.SETTINGS, new SessionSidebar.Action(SessionSidebar.Group.FOOTER, "⚙", "Settings", Shortcut.SETTINGS.tooltip(),
                 () -> openClaudeSettings(currentDirectory(), currentAccount())));
-        add.accept(Shortcut.NOTES, new SessionSidebar.Action(SessionSidebar.Group.GRID, "✎", "Notes", Shortcut.NOTES.tooltip(),
-                () -> NotesWindow.open(stage, db)));
-        add.accept(Shortcut.TASKS, new SessionSidebar.Action(SessionSidebar.Group.GRID, "☐", "Tasks", Shortcut.TASKS.tooltip(),
-                () -> TasksWindow.open(stage, db)));
-        add.accept(Shortcut.SNIPPETS, new SessionSidebar.Action(SessionSidebar.Group.GRID, "⌘", "Snippets", Shortcut.SNIPPETS.tooltip(),
-                this::openSnippets, hasSession));
         add.accept(Shortcut.HISTORY, new SessionSidebar.Action(SessionSidebar.Group.GRID, "⎇", "History", Shortcut.HISTORY.tooltip(),
                 () -> openHistory(currentDirectory())));
         add.accept(Shortcut.PROCESSES, new SessionSidebar.Action(SessionSidebar.Group.GRID, "▤", "Processes", Shortcut.PROCESSES.tooltip(),
-                () -> ProcessesWindow.open(stage, (command, directory) -> open(
-                        command == null ? Tool.SHELL : new Tool("command", command), directory, currentAccount()))));
-        add.accept(Shortcut.VIDEO, new SessionSidebar.Action(SessionSidebar.Group.GRID, "▶", "Video", Shortcut.VIDEO.tooltip(),
-                () -> BodyDoubleWindow.toggle(stage, db)));
+                () -> ProcessesWindow.open(stage, (command, directory) -> {
+                    if (command == null) {
+                        openShellWindow(directory, recent.accountFor(directory));
+                    } else {
+                        open(new Tool("command", command), directory, recent.accountFor(directory));
+                    }
+                })));
         add.accept(Shortcut.QUOTES, new SessionSidebar.Action(SessionSidebar.Group.GRID, "❝", "Quotes", Shortcut.QUOTES.tooltip(),
                 () -> dev.kamil.fabric.quotes.QuotesWindow.open(stage, db, quoteBar::refresh)));
-        add.accept(Shortcut.ENGLISH, new SessionSidebar.Action(SessionSidebar.Group.GRID, "A", "English", Shortcut.ENGLISH.tooltip(),
-                () -> EnglishWindow.open(stage)));
         add.accept(Shortcut.AGENTS, new SessionSidebar.Action(SessionSidebar.Group.GRID, "◧", "Agents", Shortcut.AGENTS.tooltip(),
-                () -> root.setRight(root.getRight() == null ? agentsPanel : null)));
+                () -> setRightPanels(!showing(agentsPanel), showing(liveMapPanel))));
+        add.accept(Shortcut.LIVE_MAP, new SessionSidebar.Action(SessionSidebar.Group.GRID, "◉", "Live map", Shortcut.LIVE_MAP.tooltip(),
+                () -> setRightPanels(showing(agentsPanel), !showing(liveMapPanel))));
         add.accept(Shortcut.OVERVIEW, new SessionSidebar.Action(SessionSidebar.Group.GRID, "▦", "Overview", Shortcut.OVERVIEW.tooltip(),
                 () -> overview.toggle()));
         add.accept(Shortcut.SSH, new SessionSidebar.Action(SessionSidebar.Group.GRID, "⇄", "SSH", Shortcut.SSH.tooltip(),
                 this::openSsh));
-        add.accept(Shortcut.WORKTREE, new SessionSidebar.Action(SessionSidebar.Group.GRID, "⑂", "Worktree", Shortcut.WORKTREE.tooltip(),
-                this::openWorktree, hasSession));
         add.accept(Shortcut.CHANGES, new SessionSidebar.Action(SessionSidebar.Group.GRID, "±", "Changes", Shortcut.CHANGES.tooltip(),
                 this::openChanges, hasSession));
         add.accept(Shortcut.WATER, new SessionSidebar.Action(SessionSidebar.Group.GRID, "💧", "Water", Shortcut.WATER.tooltip(),
                 () -> dev.kamil.fabric.water.WaterWindow.open(stage)));
-        add.accept(Shortcut.SERVERS, new SessionSidebar.Action(SessionSidebar.Group.GRID, "▤", "Servers", Shortcut.SERVERS.tooltip(),
+        add.accept(Shortcut.SERVERS, new SessionSidebar.Action(SessionSidebar.Group.GRID, "☰", "Servers", Shortcut.SERVERS.tooltip(),
                 () -> dev.kamil.fabric.servers.ServersWindow.open(stage)));
-        add.accept(Shortcut.SEARCH, new SessionSidebar.Action(SessionSidebar.Group.GRID, "⌕", "Search", Shortcut.SEARCH.tooltip(),
-                this::openTranscriptSearch));
         sidebar.setActions(actions);
         // Shortcut only: the session list already does these with a click, double-click or right-click.
         accelerators.put(Shortcut.NEXT_TAB.combo(),
                 () -> tabs.getSelectionModel().selectNext());
+        accelerators.put(Shortcut.ON_TOP.combo(), () -> {
+            boolean on = !stage.isAlwaysOnTop();
+            stage.setAlwaysOnTop(on);
+            settings.setBoolean(ALWAYS_ON_TOP, on);
+            toasts.show("Window", "Always on top: " + (on ? "on" : "off"));
+        });
+        accelerators.put(Shortcut.COMMANDS.combo(), () -> Platform.runLater(this::openCommands));
         accelerators.put(Shortcut.RENAME.combo(), () -> {
             if (tabs.getSelectionModel().getSelectedItem() instanceof TerminalTab tab) {
                 sidebar.rename(tab);
@@ -345,7 +353,11 @@ public final class FabricManagerApp extends Application {
         });
         accelerators.put(Shortcut.CLOSE.combo(), () -> {
             if (tabs.getSelectionModel().getSelectedItem() instanceof TerminalTab tab) {
-                Platform.runLater(tab::requestClose);
+                Platform.runLater(() -> {
+                    if (!tab.closeSplitIfFocused()) {
+                        tab.requestClose();
+                    }
+                });
             }
         });
         accelerators.put(Shortcut.PREVIOUS_TAB.combo(), () -> tabs.getSelectionModel().selectPrevious());
@@ -358,72 +370,30 @@ public final class FabricManagerApp extends Application {
         });
     }
 
-    private void openSnippets() {
-        if (tabs.getSelectionModel().getSelectedItem() instanceof TerminalTab tab) {
-            new SnippetPicker(stage, snippets, tab::send, () -> tab.directory().toString()).show();
+    /** Lists the code blocks of the selected session's last answer; the transcript is read off the FX thread. */
+    private void openCommands() {
+        if (!(tabs.getSelectionModel().getSelectedItem() instanceof TerminalTab tab)) {
+            return;
         }
+        var sessionId = tab.sessionId();
+        var directory = tab.directory();
+        Thread.ofPlatform().daemon().name("commands-transcript").start(() -> {
+            var blocks = SessionTranscripts.find(ClaudeEvents.eventsDir(), sessionId, directory)
+                    .map(CodeBlocks::lastAnswer).orElse(java.util.List.of());
+            Platform.runLater(() -> {
+                if (blocks.isEmpty()) {
+                    toasts.show("Commands", "No code block in the last answer");
+                    return;
+                }
+                new CommandPicker(stage, blocks, tab::runInShell, code -> Clip.show(code, toasts)).show();
+            });
+        });
     }
 
     private void openChanges() {
         if (tabs.getSelectionModel().getSelectedItem() instanceof TerminalTab tab) {
             ChangesWindow.open(stage, tab.directory());
         }
-    }
-
-    /** Searches every account's transcripts; the chosen hit reopens that claude conversation. */
-    private void openTranscriptSearch() {
-        var accounts = Account.available(Path.of(System.getProperty("user.home")));
-        var homes = accounts.stream().map(Account::configDir).toList();
-        new TranscriptSearchWindow(stage, homes, hit -> {
-            if (hit.project() == null) {
-                Dialogs.error(stage, "Cannot resume", "The transcript does not say which folder it ran in.");
-                return;
-            }
-            var account = accounts.stream().filter(a -> a.configDir().equals(hit.claudeHome())).findFirst()
-                    .orElse(currentAccount());
-            var title = hit.project().getFileName() == null ? "/" : hit.project().getFileName().toString();
-            var saved = new SavedSession(hit.sessionId(), hit.project(), new Tool("claude", "claude"), title,
-                    hit.time(), hit.time(), null, account);
-            show(() -> TerminalTab.resume(saved, lifecycle), saved.tool(), saved.project());
-        }).show();
-    }
-
-    private void openWorktree() {
-        if (!(tabs.getSelectionModel().getSelectedItem() instanceof TerminalTab tab)) {
-            return;
-        }
-        var directory = tab.directory();
-        Thread.ofPlatform().daemon().name("worktree-git").start(() -> {
-            var found = GitRepo.of(directory);
-            Platform.runLater(() -> {
-                if (found.isEmpty()) {
-                    Dialogs.error(stage, "No git repository", directory + " is not inside a git repository.");
-                } else {
-                    askWorktree(tab, found.get());
-                }
-            });
-        });
-    }
-
-    private void askWorktree(TerminalTab tab, GitRepo found) {
-        var dialog = new javafx.scene.control.TextInputDialog();
-        dialog.setTitle("FabricManager");
-        dialog.setHeaderText("Branch for the new worktree (created when it does not exist)");
-        dialog.setGraphic(null);
-        Dialogs.style(dialog.getDialogPane());
-        dialog.initOwner(stage);
-        dialog.showAndWait().map(String::strip).filter(name -> !name.isEmpty()).ifPresent(branch -> {
-            var repo = found;
-            Dialogs.attempt(stage, "Worktree failed", () -> {
-                Path path;
-                try {
-                    path = repo.addWorktree(branch);
-                } catch (GitRepo.GitException e) {
-                    throw new IllegalStateException(e.getMessage(), e);
-                }
-                open(tab.tool(), path, tab.account());
-            });
-        });
     }
 
     private void openSsh() {
@@ -471,9 +441,10 @@ public final class FabricManagerApp extends Application {
                         return;
                     }
                     var text = UsageView.contextLabel(usage.contextTokens(), usage.window());
+                    var title = usage.title();
                     contextLabels.put(sessionId, text);
                     Platform.runLater(() -> {
-                        sidebar.setContext(sessionId, text);
+                        sidebar.setContext(sessionId, text, title);
                         refreshViews();
                     });
                 });
@@ -485,14 +456,20 @@ public final class FabricManagerApp extends Application {
 
     /** Applies the last state change of the batch. */
     private void onEvents(String sessionId, java.util.List<ClaudeEvents.Event> events) {
-        for (var t : tabs.getTabs()) {
-            if (t instanceof TerminalTab tab && tab.sessionId().equals(sessionId)) {
-                refreshContext(sessionId, tab.directory());
-                break;
+        // Status events arrive on every tool call; a feed batch alone needs no second transcript refresh.
+        if (events.stream().anyMatch(e -> !(e instanceof ClaudeEvents.FeedBatch))) {
+            for (var t : tabs.getTabs()) {
+                if (t instanceof TerminalTab tab && tab.sessionId().equals(sessionId)) {
+                    refreshContext(sessionId, tab.directory());
+                    break;
+                }
             }
         }
         TerminalTab.Activity last = null;
         for (var event : events) {
+            if (event instanceof ClaudeEvents.FeedBatch feed) {
+                onFeed(feed);
+            }
             if (event instanceof ClaudeEvents.ActivityChanged changed) {
                 last = changed.activity();
             }
@@ -526,6 +503,60 @@ public final class FabricManagerApp extends Application {
         }
     }
 
+    /**
+     * Feeds a session's parsed hook events to its live board (FX thread), then redraws the live map when it shows
+     * the selected tab. A session without an open tab gets no board.
+     */
+    private void onFeed(ClaudeEvents.FeedBatch feed) {
+        TerminalTab owner = null;
+        for (var t : tabs.getTabs()) {
+            if (t instanceof TerminalTab tab && tab.sessionId().equals(feed.session())) {
+                owner = tab;
+                break;
+            }
+        }
+        if (owner == null) {
+            return;
+        }
+        liveBoards.accept(feed.session(), feed.events(), feed.at());
+        if (showing(liveMapPanel) && owner.isSelected()) {
+            liveMapPanel.refresh();
+        }
+    }
+
+    /** The percent of a context label such as "ctx 50k / 200k · 25%"; empty without one. */
+    static java.util.OptionalDouble contextPercent(String label) {
+        if (label != null) {
+            var m = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)%\\s*$").matcher(label.trim());
+            if (m.find()) {
+                return java.util.OptionalDouble.of(Double.parseDouble(m.group(1)));
+            }
+        }
+        return java.util.OptionalDouble.empty();
+    }
+
+    private boolean showing(javafx.scene.Node panel) {
+        var right = root.getRight();
+        return right == panel || right instanceof javafx.scene.layout.VBox box && box.getChildren().contains(panel);
+    }
+
+    /** The right slot: the agents panel, the live map, both in a VBox, or nothing. */
+    private void setRightPanels(boolean agents, boolean liveMap) {
+        root.setRight(null);
+        if (agents && liveMap) {
+            // The map takes the height the agents list leaves; both are as wide as the wider one.
+            javafx.scene.layout.VBox.setVgrow(liveMapPanel, javafx.scene.layout.Priority.ALWAYS);
+            root.setRight(new javafx.scene.layout.VBox(agentsPanel, liveMapPanel));
+        } else if (agents) {
+            root.setRight(agentsPanel);
+        } else if (liveMap) {
+            root.setRight(liveMapPanel);
+        }
+        if (liveMap) {
+            liveMapPanel.refresh();
+        }
+    }
+
     /** Redraws the agents panel and the status line (FX thread). */
     private void refreshViews() {
         agentsPanel.refresh();
@@ -549,7 +580,7 @@ public final class FabricManagerApp extends Application {
             var branch = found.isPresent() ? GitBranch.of(directory).orElse("detached") : "";
             Platform.runLater(() -> found.ifPresentOrElse(
                     repo -> HistoryWindow.open(stage, repo, branch,
-                            dir -> open(Tool.defaultTool(), dir, currentAccount())),
+                            dir -> open(Tool.defaultTool(), dir, recent.accountFor(dir))),
                     () -> Dialogs.error(stage, "No git repository", directory + " is not inside a git repository.")));
         });
     }
@@ -575,8 +606,32 @@ public final class FabricManagerApp extends Application {
             }
             Dialogs.attempt(stage, "Cannot save the recent project",
                     () -> recent.remember(choice.directory(), choice.tool(), choice.account()));
-            open(choice.tool(), choice.directory(), choice.account());
+            if (choice.tool().isShell()) {
+                openShellWindow(choice.directory(), choice.account());
+            } else {
+                open(choice.tool(), choice.directory(), choice.account());
+            }
         });
+    }
+
+    /** Opens a plain shell in its own window. */
+    void openShellWindow(Path directory, Account account) {
+        TerminalTab tab;
+        try {
+            tab = TerminalTab.open(Tool.SHELL, directory, account, lifecycle);
+        } catch (UncheckedIOException e) {
+            Dialogs.error(stage, "Cannot start " + Tool.SHELL.name(), e.getMessage() + "\n" + e.getCause().getMessage());
+            return;
+        }
+        lastDirectory = directory;
+        var window = new dev.kamil.fabric.terminal.TerminalWindow(stage, tab);
+        shellWindows.add(window);
+        window.onHidden(() -> shellWindows.remove(window));
+        window.show();
+    }
+
+    java.util.List<dev.kamil.fabric.terminal.TerminalWindow> shellWindows() {
+        return shellWindows;
     }
 
     private void open(Tool tool, Path directory, Account account) {
@@ -633,7 +688,7 @@ public final class FabricManagerApp extends Application {
     private boolean confirmQuit() {
         long running = tabs.getTabs().stream()
                 .filter(t -> t instanceof TerminalTab tab && tab.busy())
-                .count();
+                .count() + shellWindows.stream().filter(dev.kamil.fabric.terminal.TerminalWindow::busy).count();
         if (running == 0) {
             return true;
         }

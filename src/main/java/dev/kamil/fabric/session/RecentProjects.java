@@ -80,21 +80,9 @@ public final class RecentProjects {
         }
     }
 
-    /** The account stored for the project; a project without one gets {@link Account#defaultFor}. */
+    /** The account a new session in {@code dir} starts with: {@link Account#defaultFor}, whatever was chosen last time. */
     public Account accountFor(Path dir) {
-        var available = Account.available(home);
-        try (var con = db.connect();
-                var ps = con.prepareStatement("SELECT account FROM project WHERE path = ?")) {
-            ps.setString(1, dir.toString());
-            try (var rs = ps.executeQuery()) {
-                if (rs.next() && rs.getString(1) != null) {
-                    return Account.byName(rs.getString(1), home, available);
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("Cannot read account of " + dir + ": " + e.getMessage());
-        }
-        return Account.defaultFor(dir, home, available);
+        return Account.defaultFor(dir, home, Account.available(home));
     }
 
     List<Path> projects() {

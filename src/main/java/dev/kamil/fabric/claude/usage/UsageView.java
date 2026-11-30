@@ -62,7 +62,7 @@ public final class UsageView extends VBox {
             getChildren().addAll(label, bar);
         }
         if (quota.stale()) {
-            getChildren().add(muted("stale — last poll failed"));
+            getChildren().add(muted("stale"));
         }
     }
 

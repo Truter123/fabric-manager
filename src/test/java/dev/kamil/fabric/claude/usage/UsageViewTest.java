@@ -1,6 +1,8 @@
 package dev.kamil.fabric.claude.usage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,6 +31,30 @@ class UsageViewTest {
         assertEquals("5h 2% · Week 43%", UsageView.summary(quota));
         assertEquals("", UsageView.summary(null));
         assertEquals("", UsageView.summary(new QuotaClient.Quota(java.util.List.of(), "boom", false)));
+    }
+
+    @Test
+    void showsOfflineAndStaleWords() throws Exception {
+        dev.kamil.fabric.FxHarness.start();
+        var texts = dev.kamil.fabric.FxHarness.fx(() -> {
+            var view = new UsageView();
+            var now = Instant.parse("2026-10-15T08:00:00Z");
+            view.update(QuotaClient.Quota.error(QuotaClient.OFFLINE), ZoneOffset.UTC, now);
+            var offline = labels(view);
+            var rows = java.util.List.of(new QuotaClient.Row("5h", 2, null, ""));
+            view.update(new QuotaClient.Quota(rows, null, true), ZoneOffset.UTC, now);
+            var stale = labels(view);
+            view.update(new QuotaClient.Quota(rows, null, false), ZoneOffset.UTC, now);
+            return java.util.List.of(offline, stale, labels(view));
+        });
+        assertTrue(texts.get(0).contains("offline"));
+        assertTrue(texts.get(1).contains("stale") && texts.get(1).contains("5h  2%"));
+        assertFalse(texts.get(2).contains("stale"));
+    }
+
+    private static String labels(UsageView view) {
+        return view.getChildren().stream().filter(n -> n instanceof javafx.scene.control.Label)
+                .map(n -> ((javafx.scene.control.Label) n).getText()).collect(java.util.stream.Collectors.joining("|"));
     }
 
     @Test

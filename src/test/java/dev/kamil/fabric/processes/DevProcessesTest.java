@@ -48,4 +48,15 @@ class DevProcessesTest {
         assertEquals(List.of(4200), ports.get(99L));
         assertEquals(2, ports.size());
     }
+
+    @Test
+    void unreadableProcessIsCounted() {
+        ProcessHandle broken = (ProcessHandle) java.lang.reflect.Proxy.newProxyInstance(
+                ProcessHandle.class.getClassLoader(), new Class<?>[] {ProcessHandle.class}, (proxy, method, args) -> {
+                    throw new IllegalStateException("unreadable");
+                });
+        var processes = new DevProcesses();
+        assertEquals(0, processes.list(java.util.stream.Stream.of(broken, broken)).size());
+        assertEquals(2, processes.skipped());
+    }
 }

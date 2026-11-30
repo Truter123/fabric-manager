@@ -112,7 +112,7 @@ class RecentProjectsTest {
     }
 
     @Test
-    void accountIsStoredAndDefaultsByFolder() throws IOException {
+    void accountFollowsFolderEvenAfterAnotherChoice() throws IOException {
         var home = Files.createDirectories(tmp.resolve("home"));
         Files.createDirectories(home.resolve(".claude-work"));
         var r = new RecentProjects(db(), tmp.resolve("cfg/recent"), home);
@@ -123,7 +123,7 @@ class RecentProjectsTest {
         assertEquals(Account.personal(home), r.accountFor(other));
         r.remember(amu, Tool.SHELL, Account.personal(home));
         r.remember(other, Tool.SHELL, work);
-        assertEquals(Account.personal(home), r.accountFor(amu));
-        assertEquals(work, r.accountFor(other));
+        assertEquals(work, r.accountFor(amu));
+        assertEquals(Account.personal(home), r.accountFor(other));
     }
 }

@@ -1,5 +1,6 @@
 package dev.kamil.fabric.claude;
 
+import dev.kamil.fabric.claude.live.FeedEvent;
 import dev.kamil.fabric.terminal.TerminalTab;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -43,6 +44,20 @@ public final class ClaudeEvents {
             new Hook("PreToolUse", "AskUserQuestion|ExitPlanMode", "waiting"),
             new Hook("Notification", "elicitation_dialog", "waiting"));
 
+    /** Events whose full stdin JSON is also appended, one line each, to the session's .feed file (no matcher). */
+    private static final List<String> FEED_EVENTS = List.of("PreToolUse", "PostToolUse", "PostToolUseFailure",
+            "SubagentStart", "SubagentStop", "UserPromptSubmit", "Stop");
+
+    /** Feed file of a session is this suffix after the session id. */
+    static final String FEED_SUFFIX = ".feed";
+
+    /** A feed file larger than this is truncated by the watcher after reading. */
+    static final long FEED_MAX_BYTES = 2L * 1024 * 1024;
+
+    /** Shell command of a feed hook: stdin JSON as one line appended to the .feed file; never fails, no stdout. */
+    private static final String FEED_COMMAND = "[ -n \"$FABRIC_EVENTS\" ] && [ -n \"$FABRIC_SESSION\" ]"
+            + " && { tr -d '\\n'; printf '\\n'; } >> \"$FABRIC_EVENTS/$FABRIC_SESSION.feed\" 2>/dev/null || true";
+
     /** Shell command of a hook: appends its word to the events file of the session. */
     private static String command(Hook hook) {
         var file = "\"$FABRIC_EVENTS/$FABRIC_SESSION\"";
@@ -73,6 +88,9 @@ public final class ClaudeEvents {
         for (var hook : HOOKS) {
             byEvent.computeIfAbsent(hook.event(), k -> new java.util.ArrayList<>()).add(hook);
         }
+        for (var event : FEED_EVENTS) {
+            byEvent.computeIfAbsent(event, k -> new java.util.ArrayList<>()).add(new Hook(event, null, null));
+        }
         var json = new StringBuilder("{\"hooks\":{");
         boolean firstEvent = true;
         for (var entry : byEvent.entrySet()) {
@@ -91,7 +109,7 @@ public final class ClaudeEvents {
                 if (hook.matcher() != null) {
                     json.append("\"matcher\":\"").append(escape(hook.matcher())).append("\",");
                 }
-                json.append("\"hooks\":[{\"type\":\"command\",\"command\":\"").append(escape(command(hook)))
+                json.append("\"hooks\":[{\"type\":\"command\",\"command\":\"").append(escape(hook.word() == null ? FEED_COMMAND : command(hook)))
                         .append('"');
                 json.append("}]}");
             }
@@ -151,6 +169,18 @@ public final class ClaudeEvents {
 
     /** A state word: the session is working, waiting, done or failed. */
     public record ActivityChanged(TerminalTab.Activity activity) implements Event {
+    }
+
+    /**
+     * Hook events of a session's .feed file, parsed on the watcher thread, and the time they were read; consumed by
+     * the live map, never an activity change.
+     */
+    public record FeedBatch(String session, List<FeedEvent> events, long at) implements Event {
+    }
+
+    /** Feed file of a session. */
+    public static Path feedFile(Path eventsDir, String session) {
+        return eventsDir.resolve(session + FEED_SUFFIX);
     }
 
     /** Event for one line of an events file; null when the line is unknown or malformed. */
@@ -242,10 +272,48 @@ public final class ClaudeEvents {
                 clearStale(dir, java.util.Set.of());
                 var service = dir.getFileSystem().newWatchService();
                 dir.register(service, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY);
-                Thread.ofPlatform().daemon().name("claude-events").start(() -> loop(service, dir, callback, new HashMap<>()));
+                var offsets = feedOffsets(dir);
+                Thread.ofPlatform().daemon().name("claude-events").start(() -> loop(service, dir, callback, offsets));
                 return new Watcher(service);
             } catch (IOException e) {
                 throw new UncheckedIOException("Cannot watch " + dir, e);
+            }
+        }
+
+        /** Current size of every existing .feed file: lines written before the start are not replayed. */
+        static Map<Path, Long> feedOffsets(Path dir) {
+            var offsets = new HashMap<Path, Long>();
+            try (var files = Files.list(dir)) {
+                for (var file : files.filter(f -> f.getFileName().toString().endsWith(FEED_SUFFIX)).toList()) {
+                    try {
+                        offsets.put(file, Files.size(file));
+                    } catch (IOException e) {
+                        // gone meanwhile
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                // best effort
+            }
+            return offsets;
+        }
+
+        /** Truncates a feed file larger than the limit; see {@link #truncateIfDrained(Path, long, long)}. */
+        static boolean truncateIfDrained(Path file, long readOffset) throws IOException {
+            return truncateIfDrained(file, readOffset, FEED_MAX_BYTES);
+        }
+
+        /**
+         * Truncates the file to 0 only when it is larger than the limit and everything in it was read, so a line
+         * appended after the read is not lost; otherwise leaves it for the next modify event.
+         */
+        static boolean truncateIfDrained(Path file, long readOffset, long limit) throws IOException {
+            try (var channel = java.nio.channels.FileChannel.open(file, StandardOpenOption.WRITE)) {
+                long size = channel.size();
+                if (size > limit && size == readOffset) {
+                    channel.truncate(0);
+                    return true;
+                }
+                return false;
             }
         }
 
@@ -271,8 +339,24 @@ public final class ClaudeEvents {
         private static void deliver(Path file, String session, BiConsumer<String, List<Event>> callback,
                 Map<Path, Long> offsets) {
             try {
+                if (session.endsWith(".transcript")) {
+                    return;
+                }
                 var chunk = readNew(file, offsets.getOrDefault(file, 0L));
                 offsets.put(file, chunk.offset());
+                if (session.endsWith(FEED_SUFFIX)) {
+                    var id = session.substring(0, session.length() - FEED_SUFFIX.length());
+                    if (truncateIfDrained(file, chunk.offset())) {
+                        offsets.put(file, 0L);
+                    }
+                    var parsed = chunk.lines().stream().map(FeedEvent::parse).flatMap(java.util.Optional::stream)
+                            .toList();
+                    if (!parsed.isEmpty()) {
+                        Event feed = new FeedBatch(id, parsed, System.currentTimeMillis());
+                        Platform.runLater(() -> callback.accept(id, List.of(feed)));
+                    }
+                    return;
+                }
                 var events = chunk.lines().stream().map(ClaudeEvents::parseLine).filter(Objects::nonNull).toList();
                 if (!events.isEmpty()) {
                     Platform.runLater(() -> callback.accept(session, events));

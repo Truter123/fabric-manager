@@ -230,10 +230,10 @@ class ServersWindowE2ETest {
         var cells = fx(ServersWindowE2ETest::serverCells);
         assertEquals("alpha", cells.get(0).get(0));
         assertTrue(((String) cells.get(0).get(1)).startsWith("checked "), cells.get(0).get(1).toString());
-        assertEquals(Color.web("#e5534b"), cells.get(0).get(2), "alpha misses its test stack: red");
+        assertEquals(Color.web("#f8697a"), cells.get(0).get(2), "alpha misses its test stack: red");
         assertEquals("beta", cells.get(1).get(0));
         assertEquals("unreachable: Connection refused", cells.get(1).get(1));
-        assertEquals(Color.web("#e5534b"), cells.get(1).get(2));
+        assertEquals(Color.web("#f8697a"), cells.get(1).get(2));
         assertEquals(1, probed.get("alpha").get());
         assertEquals(1, probed.get("beta").get());
     }
@@ -258,8 +258,8 @@ class ServersWindowE2ETest {
                 .filter(n -> n instanceof TableCell<?, ?> c && !c.isEmpty() && ("UP".equals(c.getText())
                         || "DOWN".equals(c.getText()))).map(n -> ((TableCell<?, ?>) n).getText() + ":" + n.getStyle())
                 .toList());
-        assertTrue(styles.stream().anyMatch(s -> s.startsWith("UP:") && s.contains("#4caf50")), styles.toString());
-        assertTrue(styles.stream().anyMatch(s -> s.startsWith("DOWN:") && s.contains("#e5534b")), styles.toString());
+        assertTrue(styles.stream().anyMatch(s -> s.startsWith("UP:") && s.contains("#73bd79")), styles.toString());
+        assertTrue(styles.stream().anyMatch(s -> s.startsWith("DOWN:") && s.contains("#f8697a")), styles.toString());
     }
 
     @Test
@@ -416,5 +416,27 @@ class ServersWindowE2ETest {
         var primary = fx(() -> root().lookupAll(".button.primary").stream().map(n -> ((Button) n).getText()).toList());
         assertEquals(1, primary.size(), primary.toString());
         assertTrue(primary.get(0).startsWith("Refresh"), primary.get(0));
+    }
+
+    private static void ctrlC(javafx.scene.Node target) {
+        target.requestFocus();
+        target.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                javafx.scene.input.KeyCode.C, false, true, false, false));
+    }
+
+    private static String clipboard() throws Exception {
+        return fx(() -> javafx.scene.input.Clipboard.getSystemClipboard().getString());
+    }
+
+    @Test
+    void ctrlCOnTheSelectedServerCopiesItsHostName() throws Exception {
+        openFleet();
+        fx(() -> {
+            list().getSelectionModel().select(1);
+            ctrlC(list());
+            return null;
+        });
+        assertEquals(fx(() -> list().getSelectionModel().getSelectedItem().alias()), clipboard());
+        assertTrue(fx(() -> list().getSelectionModel().getSelectedItem().alias()).length() > 0);
     }
 }

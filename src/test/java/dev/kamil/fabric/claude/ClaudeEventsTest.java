@@ -2,6 +2,7 @@ package dev.kamil.fabric.claude;
 
 import dev.kamil.fabric.terminal.TerminalTab;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -101,13 +102,86 @@ class ClaudeEventsTest {
     }
 
     @Test
-    void hooksJsonHasOnlyActivityHooks() throws Exception {
-        var root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(ClaudeEvents.hooksJson());
-        var hooks = root.get("hooks");
-        assertEquals(1, hooks.get("PreToolUse").size());
-        assertTrue(!hooks.has("SubagentStart"));
-        assertTrue(!hooks.has("SubagentStop"));
+    void hooksJsonHasFeedHooksBesideTheActivityHooks() throws Exception {
+        var hooks = new com.fasterxml.jackson.databind.ObjectMapper().readTree(ClaudeEvents.hooksJson()).get("hooks");
+        for (var event : new String[]{"PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart",
+                "SubagentStop", "UserPromptSubmit", "Stop"}) {
+            boolean feed = false;
+            for (var group : hooks.get(event)) {
+                for (var hook : group.get("hooks")) {
+                    if (hook.get("command").asText().contains("$FABRIC_SESSION.feed")) {
+                        feed = true;
+                        assertTrue(!group.has("matcher"), event + " feed has no matcher");
+                    }
+                }
+            }
+            assertTrue(feed, event + " feed hook");
+        }
+        // the state-word entries are as before
+        assertEquals(2, hooks.get("PreToolUse").size());
+        assertEquals("AskUserQuestion|ExitPlanMode", hooks.get("PreToolUse").get(0).get("matcher").asText());
+        assertTrue(hooks.get("PreToolUse").get(0).get("hooks").get(0).get("command").asText()
+                .contains("printf 'waiting\\n'"));
+        assertTrue(hooks.get("Stop").get(0).get("hooks").get(0).get("command").asText().contains("printf 'done\\n'"));
+        assertTrue(hooks.get("PostToolUse").get(0).get("hooks").get(0).get("command").asText()
+                .contains("printf 'working\\n'"));
         assertTrue(!hooks.get("Stop").get(0).get("hooks").get(0).has("async"));
+    }
+
+    @Test
+    void watcherSendsFeedLinesAsFeedLinesNotActivity(@TempDir Path dir) throws Exception {
+        dev.kamil.fabric.FxHarness.start();
+        var received = new java.util.concurrent.LinkedBlockingQueue<java.util.List<ClaudeEvents.Event>>();
+        try (var watcher = ClaudeEvents.Watcher.start(dir, (session, events) -> received.add(events))) {
+            Files.writeString(dir.resolve("s1.transcript"), "/t/s1.jsonl\n");
+            Files.writeString(dir.resolve("s1.feed"), "{\"hook_event_name\":\"Stop\"}\n");
+            var events = received.poll(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(1, events.size());
+            var batch = (ClaudeEvents.FeedBatch) events.get(0);
+            assertEquals("s1", batch.session());
+            assertEquals(1, batch.events().size());
+            assertEquals("Stop", batch.events().get(0).event());
+            assertTrue(batch.at() > 0);
+            assertNull(received.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS));
+        }
+    }
+
+    @Test
+    void feedOffsetsSkipLinesWrittenBeforeTheStart(@TempDir Path dir) throws Exception {
+        var file = dir.resolve("x.feed");
+        Files.writeString(file, "{\"a\":1}\n{\"a\":2}\n{\"a\":3}\n");
+        Files.writeString(dir.resolve("x"), "working\n");
+        var offsets = ClaudeEvents.Watcher.feedOffsets(dir);
+        assertEquals(java.util.Map.of(file, Files.size(file)), offsets);
+        Files.writeString(file, "{\"a\":4}\n", java.nio.file.StandardOpenOption.APPEND);
+        assertEquals(java.util.List.of("{\"a\":4}"), ClaudeEvents.readNew(file, offsets.get(file)).lines());
+    }
+
+    @Test
+    void truncateIfDrainedKeepsLinesAppendedAfterTheRead(@TempDir Path dir) throws Exception {
+        var file = dir.resolve("x.feed");
+        Files.writeString(file, "aaaa\nbbbb\n");
+        long readOffset = Files.size(file);
+        Files.writeString(file, "late\n", java.nio.file.StandardOpenOption.APPEND);
+        assertFalse(ClaudeEvents.Watcher.truncateIfDrained(file, readOffset, 5));
+        assertEquals("aaaa\nbbbb\nlate\n", Files.readString(file));
+        assertEquals(java.util.List.of("late"), ClaudeEvents.readNew(file, readOffset).lines());
+    }
+
+    @Test
+    void truncateIfDrainedEmptiesAFullyReadFileOverTheLimit(@TempDir Path dir) throws Exception {
+        var file = dir.resolve("x.feed");
+        Files.writeString(file, "aaaa\nbbbb\n");
+        assertTrue(ClaudeEvents.Watcher.truncateIfDrained(file, Files.size(file), 5));
+        assertEquals(0, Files.size(file));
+    }
+
+    @Test
+    void truncateIfDrainedLeavesASmallFileAlone(@TempDir Path dir) throws Exception {
+        var file = dir.resolve("x.feed");
+        Files.writeString(file, "aaaa\n");
+        assertFalse(ClaudeEvents.Watcher.truncateIfDrained(file, Files.size(file), 100));
+        assertEquals("aaaa\n", Files.readString(file));
     }
 
     @Test

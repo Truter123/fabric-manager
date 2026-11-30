@@ -16,13 +16,24 @@ public class Docker {
     private static final String FORMAT = "{{.ID}}|{{.Names}}|{{.Image}}|{{.State}}|{{.Status}}|{{.Ports}}";
     private static final long TIMEOUT_SECONDS = 30;
 
+    private volatile int skipped;
+
+    /** How many lines of the last {@link #list()} were malformed and left out. */
+    public int skipped() {
+        return skipped;
+    }
+
     public Listing list() {
+        skipped = 0;
         try {
             var result = run(List.of("docker", "ps", "-a", "--format", FORMAT));
             if (result.code != 0) {
                 return new Listing(List.of(), "docker not available: " + result.message());
             }
-            return new Listing(parse(result.out.lines().toList()), null);
+            var count = new int[1];
+            var containers = parse(result.out.lines().toList(), count);
+            skipped = count[0];
+            return new Listing(containers, null);
         } catch (IOException e) {
             return new Listing(List.of(), "docker not available: " + e.getMessage());
         } catch (InterruptedException e) {
@@ -33,6 +44,11 @@ public class Docker {
 
     /** Parses lines of the {@link #FORMAT}; malformed lines are skipped. */
     public static List<DockerContainer> parse(List<String> lines) {
+        return parse(lines, new int[1]);
+    }
+
+    /** As {@link #parse(List)}; adds the number of malformed lines to {@code skipped[0]}. */
+    static List<DockerContainer> parse(List<String> lines, int[] skipped) {
         var list = new ArrayList<DockerContainer>();
         for (var line : lines) {
             if (line.isBlank()) {
@@ -40,6 +56,7 @@ public class Docker {
             }
             var f = line.split("\\|", 6);
             if (f.length < 5) {
+                skipped[0]++;
                 continue;
             }
             list.add(new DockerContainer(f[0], f[1], f[2], f[4], f.length > 5 ? f[5] : "",

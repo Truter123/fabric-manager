@@ -22,17 +22,29 @@ public class DevProcesses {
     private static final Set<String> JAVA_VALUE_OPTIONS =
             Set.of("-cp", "-classpath", "--class-path", "-p", "--module-path");
 
+    private volatile int skipped;
+
+    /** How many processes the last {@link #list()} could not read. */
+    public int skipped() {
+        return skipped;
+    }
+
     public List<DevProcess> list() {
+        return list(ProcessHandle.allProcesses());
+    }
+
+    List<DevProcess> list(java.util.stream.Stream<ProcessHandle> handles) {
+        var unreadable = new java.util.concurrent.atomic.AtomicInteger();
         var ports = parsePorts(ssLines());
         var self = ProcessHandle.current().pid();
         var user = System.getProperty("user.name");
         var result = new ArrayList<DevProcess>();
-        ProcessHandle.allProcesses().forEach(handle -> {
-            long pid = handle.pid();
-            if (pid == self) {
-                return;
-            }
+        handles.forEach(handle -> {
             try {
+                long pid = handle.pid();
+                if (pid == self) {
+                    return;
+                }
                 var argv = cmdline(pid);
                 if (argv.isEmpty()) {
                     return;
@@ -55,10 +67,11 @@ public class DevProcesses {
                 var name = kind == DevProcess.Kind.JAVA ? nameFor(argv) : nodeNameFor(argv);
                 result.add(new DevProcess(pid, kind, name, cwd(pid), ports.getOrDefault(pid, List.of()),
                         container, String.join(" ", argv)));
-            } catch (RuntimeException ignored) {
-                // process vanished or unreadable
+            } catch (RuntimeException e) {
+                unreadable.incrementAndGet(); // process vanished or unreadable
             }
         });
+        skipped = unreadable.get();
         result.sort(Comparator.comparingLong(DevProcess::pid));
         return result;
     }

@@ -38,12 +38,12 @@ public final class Dialogs {
 
     /**
      * The muted one-line footer that lists the keys of a window, "Enter send   Esc close": a key and its action,
-     * pairs separated by three spaces. It carries {@code snippet-hint} like the pickers' hint and {@code key-hint},
-     * which app.css styles for the windows that do not load snippets.css.
+     * pairs separated by three spaces. It carries {@code picker-hint} like the pickers' hint and {@code key-hint},
+     * which app.css styles for the windows that do not load picker.css.
      */
     public static Label keyHint(String text) {
         var hint = new Label(text);
-        hint.getStyleClass().addAll("snippet-hint", "key-hint");
+        hint.getStyleClass().addAll("picker-hint", "key-hint");
         return hint;
     }
 
@@ -115,10 +115,17 @@ public final class Dialogs {
     }
 
     public static void error(Window owner, String header, String text) {
-        var alert = new Alert(Alert.AlertType.NONE, text, ButtonType.OK);
+        var copy = new ButtonType("Copy", ButtonBar.ButtonData.LEFT);
+        var alert = new Alert(Alert.AlertType.NONE, text, ButtonType.OK, copy);
         alert.setTitle("FabricManager");
         alert.setHeaderText(header);
-        style(alert.getDialogPane());
+        var pane = alert.getDialogPane();
+        style(pane);
+        // Copy keeps the dialog open: the filter consumes the action before the button closes the dialog.
+        pane.lookupButton(copy).addEventFilter(javafx.event.ActionEvent.ACTION, e -> {
+            Clip.copy(header == null || header.isBlank() ? text : header + "\n" + text, null);
+            e.consume();
+        });
         alert.initOwner(owner);
         alert.showAndWait();
     }
@@ -129,9 +136,14 @@ public final class Dialogs {
             action.run();
             return true;
         } catch (RuntimeException e) {
-            error(owner, header, e.getMessage());
+            error(owner, header, messageOf(e));
             return false;
         }
+    }
+
+    /** The text shown for a failure: its message, or the exception class name when there is none. */
+    static String messageOf(Throwable e) {
+        return e.getMessage() == null ? e.getClass().getName() : e.getMessage();
     }
 
     /** Runs a background or shutdown action; a failure is logged and never propagates. */

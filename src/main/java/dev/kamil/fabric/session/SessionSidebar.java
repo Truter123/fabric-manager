@@ -47,12 +47,12 @@ import java.util.function.Consumer;
 /** Left panel: pinned sessions, then the sessions grouped by project, each with a status dot; click selects the tab. */
 public final class SessionSidebar extends BorderPane {
 
-    private static final Color GREEN = Color.web("#8fbf7f");
-    private static final Color GREY = Color.web("#5c5653");
-    private static final Color RED = Color.web("#d96b75");
-    private static final Color YELLOW = Color.web("#d9b36c");
-    private static final Color BLUE = Color.web("#7fa6d6");
-    private static final Color ACCENT = Color.web("#ff7a3d");
+    private static final Color GREEN = Color.web("#73bd79");
+    private static final Color GREY = Color.web("#6f737a");
+    private static final Color RED = Color.web("#f8697a");
+    private static final Color YELLOW = Color.web("#e2b85c");
+    private static final Color TEAL = Color.web("#3fbfc9");
+    private static final Color ACCENT = Color.web("#548af7");
     private static final Path HOME = Path.of(System.getProperty("user.home"));
     private static final String FOLDER = "M1 3.5A1.5 1.5 0 0 1 2.5 2h3.2l1.5 1.7h6.3A1.5 1.5 0 0 1 15 5.2v7.3a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 12.5z";
 
@@ -69,6 +69,7 @@ public final class SessionSidebar extends BorderPane {
     private final Set<Path> collapsed = new HashSet<>();
     /** Context usage text per session id, set from the hook events. */
     private final Map<String, String> contexts = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, String> titles = new java.util.concurrent.ConcurrentHashMap<>();
     private final VBox footer = new VBox();
     /** True while the window is showing and not minimised; written on the FX thread, read by the sampler. */
     private volatile boolean windowActive = true;
@@ -431,16 +432,22 @@ public final class SessionSidebar extends BorderPane {
         setBottom(footer);
     }
 
-    /** Shows the context usage under a session's row (FX thread). */
-    public void setContext(String sessionId, String text) {
+    /** Shows the context usage under a session's row and Claude's title as its default name (FX thread). */
+    public void setContext(String sessionId, String text, String title) {
         contexts.put(sessionId, text);
+        if (title.isBlank()) {
+            titles.remove(sessionId);
+        } else {
+            titles.put(sessionId, title);
+        }
         rebuild();
     }
 
-    /** Drops the cached context text of a closed session. */
+    /** Drops the cached context text and title of a closed session. */
     public void forget(String sessionId) {
         if (sessionId != null) {
             contexts.remove(sessionId);
+            titles.remove(sessionId);
         }
     }
 
@@ -536,7 +543,7 @@ public final class SessionSidebar extends BorderPane {
         });
         var dir = tab.directory();
         var named = !tab.name().isBlank();
-        var name = new Label(named ? tab.name() : tab.tool().name());
+        var name = new Label(named ? tab.name() : defaultName(tab));
         name.getStyleClass().add("session-name");
         name.setMinWidth(0);
         if (tab.unseen()) {
@@ -665,6 +672,19 @@ public final class SessionSidebar extends BorderPane {
         return "claude".equals(tab.tool().name());
     }
 
+    /** Name of an unnamed row: Claude's title, else the folder name; other tools show their own name. */
+    private String defaultName(TerminalTab tab) {
+        if (!isClaude(tab)) {
+            return tab.tool().name();
+        }
+        var title = titles.get(tab.sessionId());
+        if (title != null) {
+            return title;
+        }
+        var folder = tab.directory().getFileName();
+        return folder == null ? "/" : folder.toString();
+    }
+
     /** Tabs a session can be fused into: every eligible tab except the source itself. */
     static <T> List<T> fuseTargets(List<T> all, T source, java.util.function.Predicate<T> eligible) {
         return all.stream().filter(t -> t != source && eligible.test(t)).toList();
@@ -690,7 +710,7 @@ public final class SessionSidebar extends BorderPane {
         }
         return switch (activity) {
             case WAITING -> YELLOW;
-            case DONE -> BLUE;
+            case DONE -> TEAL;
             case ERROR -> RED;
             case WORKING -> GREEN;
         };

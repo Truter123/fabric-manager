@@ -1,19 +1,24 @@
-/* ThinkTerm-style theme: warm near-black panels, subtle borders, one orange accent. */
+/* Dark theme after IntelliJ's dark UI: neutral greys, one blue accent. -fm-bg is TerminalSettings.BACKGROUND, so the
+   terminal and the chrome meet without a seam. -fm-accent is for fills, bars and focus rings (white text on it);
+   -fm-link is the same blue made readable as text. Status: green = working, yellow = waiting, teal = done
+   (SessionSidebar.TEAL), red = error. */
 .root, .picker {
-    -fm-bg: #141211;
-    -fm-panel: #181514;
-    -fm-raised: #1c1918;
-    -fm-hover: #262220;
-    -fm-border: #2e2a28;
-    -fm-text: #e8e4e1;
-    /* 5.22:1 on the hover/selected background #262220 (#8a8380 gave 4.23:1, below WCAG AA 4.5:1). */
-    -fm-muted: #9a9390;
-    -fm-accent: #ff7a3d;
-    -fm-on-accent: #1a0f0a;
-    -fm-green: #8fbf7f;
-    -fm-yellow: #d9b36c;
-    -fm-blue: #7fa6d6;
-    -fm-red: #d96b75;
+    -fm-bg: #191a1c;
+    -fm-panel: #1e1f22;
+    -fm-raised: #2b2d30;
+    -fm-hover: #34363b;
+    -fm-border: #3b3d42;
+    -fm-text: #dfe1e5;
+    /* 4.91:1 on the hover/selected background #34363b, 7.07:1 on -fm-bg (WCAG AA needs 4.5:1). */
+    -fm-muted: #a2a5ad;
+    -fm-accent: #2f6de8;
+    -fm-on-accent: #ffffff;
+    /* Accent as text: the fill blue is too dark to read on the panels (3.7:1); this one gives 6.0:1. */
+    -fm-link: #6b9bfa;
+    -fm-green: #73bd79;
+    -fm-yellow: #e2b85c;
+    -fm-blue: #56a8f5;
+    -fm-red: #f8697a;
     -fx-base: -fm-raised;
     -fx-background: -fm-bg;
     -fx-control-inner-background: -fm-panel;
@@ -22,9 +27,9 @@
     -fx-faint-focus-color: transparent;
     -fx-text-base-color: -fm-text;
     -fx-text-background-color: -fm-text;
-    /* Modena paints selected rows orange (focused) or light grey (unfocused); both clash with the light text. */
-    -fx-selection-bar: #4a2f22;
-    -fx-selection-bar-non-focused: #332d2a;
+    /* Modena paints selected rows in the accent (focused) or light grey (unfocused); both clash with the light text. */
+    -fx-selection-bar: #2e436e;
+    -fx-selection-bar-non-focused: #3a3c41;
     -fx-selection-bar-text: -fm-text;
     -fx-font-family: "System";
     -fx-font-size: 13px;
@@ -33,6 +38,8 @@
 /* Modena derives the prompt text from the inner background, which leaves it near-black on this theme. */
 .text-input { -fx-prompt-text-fill: -fm-muted; -fx-border-color: -fm-border; -fx-border-radius: 4; -fx-background-radius: 4; }
 .text-input:focused { -fx-border-color: -fm-accent; }
+/* Selected text: a dark accent tint under the normal text colour (Modena's white on the light accent is unreadable). */
+.text-input { -fx-highlight-fill: #214283; -fx-highlight-text-fill: -fm-text; }
 
 /* Status text: muted wherever it is used, not only inside the History window (.history .label would win there, so
    the scoped rule below stays). */
@@ -99,6 +106,13 @@
 .combo-box-popup .list-view .list-cell:filled:selected { -fx-background-color: -fm-accent; -fx-text-fill: -fm-on-accent; }
 
 .tab-pane > .tab-header-area { -fx-padding: 0; }
+/* A shell window holds one tab: no header, the title bar names it. */
+.tab-pane.single-tab > .tab-header-area {
+    visibility: hidden;
+    -fx-pref-height: 0;
+    -fx-min-height: 0;
+    -fx-max-height: 0;
+}
 .tab-pane > .tab-header-area > .tab-header-background {
     -fx-background-color: -fm-panel;
     -fx-border-color: -fm-border;
@@ -136,7 +150,7 @@
     -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -fm-muted;
     -fx-padding: 0 6 0 6; -fx-font-size: 14px;
 }
-.sidebar .sidebar-add:hover { -fx-background-color: -fm-hover; -fx-text-fill: -fm-accent; }
+.sidebar .sidebar-add:hover { -fx-background-color: -fm-hover; -fx-text-fill: -fm-link; }
 .sidebar .session-row {
     -fx-background-radius: 6; -fx-border-radius: 6; -fx-padding: 5 8 5 8;
     -fx-border-color: transparent; -fx-border-width: 0 0 0 3; -fx-cursor: hand;
@@ -163,7 +177,7 @@
 .branch-popup .list-cell:filled:selected { -fx-background-color: -fm-hover; }
 .branch-popup .list-cell.branch-header .label { -fx-text-fill: -fm-muted; -fx-font-size: 11px; -fx-font-weight: bold; }
 .branch-popup .list-cell.branch-remote .label { -fx-text-fill: -fm-muted; }
-.branch-popup .list-cell.branch-current .label { -fx-text-fill: -fm-accent; }
+.branch-popup .list-cell.branch-current .label { -fx-text-fill: -fm-link; }
 .branch-popup .list-cell .branch-upstream { -fx-text-fill: -fm-muted; -fx-font-size: 11px; }
 .branch-popup .branch-new { -fx-background-color: -fm-raised; -fx-text-fill: -fm-text; -fx-alignment: center-left; }
 .branch-popup .branch-new:hover { -fx-background-color: -fm-hover; }
@@ -227,21 +241,21 @@
 .history .split-pane { -fx-background-color: -fm-bg; }
 .history .split-pane > .split-pane-divider { -fx-background-color: -fm-border; -fx-padding: 0 1 1 0; }
 .history .chip { -fx-font-size: 10px; -fx-padding: 0 6 0 6; -fx-background-radius: 8; -fx-border-radius: 8; }
-.history .chip-head, .history .chip-current { -fx-background-color: #d9b36c; -fx-text-fill: #1a1b26; }
-.history .chip-local { -fx-background-color: #8fbf7f; -fx-text-fill: #1a1b26; }
-.history .chip-remote { -fx-background-color: transparent; -fx-border-color: #bb9af7; -fx-text-fill: #bb9af7; }
+.history .chip-head, .history .chip-current { -fx-background-color: #e2b85c; -fx-text-fill: #191a1c; }
+.history .chip-local { -fx-background-color: #73bd79; -fx-text-fill: #191a1c; }
+.history .chip-remote { -fx-background-color: transparent; -fx-border-color: #56a8f5; -fx-text-fill: #56a8f5; }
 .history .chip-tag { -fx-background-color: transparent; -fx-border-color: -fm-muted; -fx-text-fill: -fm-muted; }
 .history .chip-head, .history .chip-current, .history .chip-local, .history .chip-remote, .history .chip-tag { -fx-font-weight: normal; }
 .history .graph-cell { -fx-padding: 0 6 0 0; }
 .history .tree-view, .history .tree-cell { -fx-background-color: -fm-bg; -fx-control-inner-background: -fm-bg; -fx-text-fill: -fm-text; }
 /* Literal colours on purpose: a looked-up colour (-fm-*, -fx-text-background-color) on a freshly created tree cell
    sometimes resolves to a String and logs "ClassCastException: String cannot be cast to Paint" (JavaFX CSS quirk). */
-.history .tree-cell > .tree-disclosure-node > .arrow { -fx-background-color: #9a9390; }
-.history .tree-cell:selected > .tree-disclosure-node > .arrow { -fx-background-color: #e8e4e1; }
+.history .tree-cell > .tree-disclosure-node > .arrow { -fx-background-color: #a2a5ad; }
+.history .tree-cell:selected > .tree-disclosure-node > .arrow { -fx-background-color: #dfe1e5; }
 .history .tree-cell:selected { -fx-background-color: -fm-hover; }
 .history .hist-remote .label { -fx-text-fill: -fm-muted; }
 .history .hist-current .label { -fx-font-weight: bold; }
-.history .hist-current .hist-check { -fx-text-fill: -fm-accent; }
+.history .hist-current .hist-check { -fx-text-fill: -fm-link; }
 .history .history-subject { -fx-font-weight: bold; -fx-font-size: 14px; }
 .history .combo-box { -fx-background-color: -fm-panel; -fx-border-color: -fm-border; -fx-background-radius: 6; -fx-border-radius: 6; }
 .history .combo-box .list-cell { -fx-text-fill: -fm-text; }
@@ -251,23 +265,23 @@
 .history .button { -fx-background-color: -fm-raised; -fx-text-fill: -fm-text; -fx-background-radius: 6; }
 .history .button:hover { -fx-background-color: -fm-hover; }
 .history .diff-bar { -fx-background-color: -fm-panel; -fx-padding: 4 8 4 8; }
-.history .diff-count-add { -fx-text-fill: #8fbf7f; }
-.history .diff-count-remove { -fx-text-fill: #d96b75; }
+.history .diff-count-add { -fx-text-fill: #73bd79; }
+.history .diff-count-remove { -fx-text-fill: #f8697a; }
 .history .diff-view .diff-gutter { -fx-text-fill: -fm-muted; }
 .history .file-deleted .text { -fx-strikethrough: true; }
 .history .file-status { -fx-font-weight: bold; }
-.history .status-a { -fx-text-fill: #8fbf7f; }
-.history .status-m, .history .status-t { -fx-text-fill: -fm-accent; }
-.history .status-d { -fx-text-fill: #d96b75; }
-.history .status-r, .history .status-c { -fx-text-fill: #d9b36c; }
+.history .status-a { -fx-text-fill: #73bd79; }
+.history .status-m, .history .status-t { -fx-text-fill: -fm-link; }
+.history .status-d { -fx-text-fill: #f8697a; }
+.history .status-r, .history .status-c { -fx-text-fill: #e2b85c; }
 .history .diff-view .list-cell { -fx-padding: 0 6 0 6; }
-.history .diff-view .diff-add { -fx-background-color: rgba(143, 191, 127, 0.16); }
-.history .diff-view .diff-remove { -fx-background-color: rgba(217, 107, 117, 0.16); }
-.history .diff-view .diff-hunk { -fx-text-fill: -fm-accent; }
+.history .diff-view .diff-add { -fx-background-color: rgba(115, 189, 121, 0.14); }
+.history .diff-view .diff-remove { -fx-background-color: rgba(248, 105, 122, 0.14); }
+.history .diff-view .diff-hunk { -fx-text-fill: -fm-link; }
 .history .diff-view .diff-header { -fx-text-fill: -fm-muted; }
 
 .inline-error { -fx-text-fill: -fm-red; }
-.picker .clone-error { -fx-text-fill: #d96b75; }
+.picker .clone-error { -fx-text-fill: #f8697a; }
 .picker .clone-log, .picker .clone-log .content {
     -fx-control-inner-background: -fm-panel;
     -fx-background-color: -fm-panel;
@@ -304,22 +318,6 @@
 .context-menu .separator .line { -fx-border-color: -fm-border transparent transparent transparent; }
 
 
-.task-input {
-    -fx-background-color: -fm-raised;
-    -fx-background-radius: 6;
-    -fx-border-color: -fm-border;
-    -fx-border-radius: 6;
-    -fx-text-fill: -fm-text;
-    -fx-prompt-text-fill: -fm-muted;
-    -fx-font-size: 15px;
-    -fx-padding: 8 10 8 10;
-}
-.task-input:focused { -fx-border-color: -fm-accent; }
-.task-header { -fx-font-weight: bold; -fx-text-fill: -fm-muted; }
-.task-header-overdue { -fx-text-fill: #d96b75; }
-.task-date { -fx-text-fill: -fm-muted; -fx-font-size: 11px; }
-.task-date-overdue { -fx-text-fill: #d96b75; }
-.task-done { -fx-opacity: 0.6; }
 /* Muted and status colours are tuned for the dark panel; on a selected row everything reads in the main text colour. */
 .list-cell:filled:selected .label, .tree-cell:filled:selected .label,
 .table-row-cell:filled:selected .label, .table-row-cell:filled:selected .table-cell { -fx-text-fill: -fm-text; }
@@ -400,7 +398,7 @@
 .settings-help { -fx-text-fill: -fm-muted; -fx-font-size: 12px; }
 .settings-row .text-field:invalid { -fx-border-color: -fm-red; }
 
-.overview { -fx-background-color: rgba(20, 18, 17, 0.94); }
+.overview { -fx-background-color: rgba(25, 26, 28, 0.94); }
 .overview-scroll, .overview-scroll > .viewport, .overview-grid { -fx-background-color: transparent; }
 .overview-header { -fx-padding: 16 24 0 24; }
 .overview-title { -fx-text-fill: -fm-text; -fx-font-size: 18px; -fx-font-weight: bold; }
@@ -420,12 +418,12 @@
 .quote-bar .quote-text { -fx-text-fill: -fm-muted; -fx-font-style: italic; -fx-font-size: 12px; }
 
 .disconnected-panel {
-    -fx-background-color: rgba(30, 30, 36, 0.92);
+    -fx-background-color: rgba(43, 45, 48, 0.94);
     -fx-padding: 24 32;
     -fx-background-radius: 8;
 }
 .disconnected-title {
-    -fx-text-fill: #e6e6e6;
+    -fx-text-fill: #dfe1e5;
     -fx-font-size: 15px;
 }
 
@@ -441,18 +439,6 @@
 .toast-close { -fx-background-color: transparent; -fx-text-fill: -fm-muted; -fx-padding: 0 4 0 4; -fx-cursor: hand; }
 .toast-close:hover { -fx-text-fill: -fm-text; }
 
-/* English window: Home screen */
-.home-title { -fx-font-size: 28px; -fx-text-fill: -fm-text; }
-.home-button { -fx-font-size: 20px; -fx-min-width: 360; -fx-pref-width: 360; -fx-padding: 14 24 14 24; }
-
-/* English: sentence cards */
-.sentence-card { -fx-background-color: -fm-panel; -fx-border-color: -fm-border; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 10 12 10 12; }
-.sentence-card .label { -fx-text-fill: #d4d4d4; }
-.sentence-card .sentence-english { -fx-font-size: 20px; -fx-text-fill: #d4d4d4; }
-.sentence-card .sentence-muted, .sentence-muted { -fx-text-fill: -fm-muted; }
-.sentence-removed { -fx-background-color: transparent; -fx-border-color: -fm-border; -fx-border-radius: 6; -fx-padding: 6 12 6 12; }
-.sentence-removed .label { -fx-text-fill: -fm-muted; }
-
 /* Shared "Deleted X, Undo" strip. */
 .undo-bar {
     -fx-background-color: -fm-raised;
@@ -463,10 +449,17 @@
 .keysheet { -fx-background-color: -fm-bg; }
 .keysheet-scroll, .keysheet-scroll > .viewport { -fx-background-color: transparent; -fx-background-insets: 0; }
 .keysheet-title { -fx-text-fill: -fm-text; -fx-font-size: 18px; -fx-font-weight: bold; }
-.keysheet-key { -fx-text-fill: -fm-accent; -fx-font-family: monospace; }
+.keysheet-key { -fx-text-fill: -fm-link; -fx-font-family: monospace; }
 .keysheet-what { -fx-text-fill: -fm-text; }
 .keysheet-section { -fx-text-fill: -fm-muted; -fx-font-weight: bold; }
 
 /* Keyboard focus on a list, tree or table: an accent ring in the border reserved near the top of this file. Last on
    purpose: it must win over the scoped borders (.picker .list-view, .combo-box-popup .list-view). */
 .list-view:focused, .tree-view:focused, .table-view:focused { -fx-border-color: -fm-accent; }
+
+/* Live map panel: the canvas draws itself; these style the feed rows and the empty state. */
+.live-panel { -fx-background-color: -fm-panel; -fx-border-color: -fm-border; -fx-border-width: 0 0 0 1; }
+.live-panel .live-empty { -fx-text-fill: -fm-muted; -fx-font-size: 12px; }
+.live-panel .live-row { -fx-font-family: monospace; -fx-font-size: 11px; -fx-text-fill: -fm-muted; }
+.live-panel .live-row-run { -fx-text-fill: -fm-green; }
+.live-panel .live-row-err { -fx-text-fill: -fm-red; }

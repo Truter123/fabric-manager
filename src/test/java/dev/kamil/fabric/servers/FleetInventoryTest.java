@@ -1,6 +1,7 @@
 package dev.kamil.fabric.servers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -65,7 +66,11 @@ class FleetInventoryTest {
     void realDeploymentCenter() {
         Assumptions.assumeTrue(Files.isDirectory(FleetInventory.DEFAULT_PATH.resolve("projects")));
         var servers = FleetInventory.read(FleetInventory.DEFAULT_PATH);
-        assertEquals(List.of("hetzner", "nlp"), servers.stream().map(FleetInventory.Server::alias).toList());
-        servers.forEach(s -> assertEquals(2, s.apps().size()));
+        // The live fleet changes; check that it parses, not which servers it holds today.
+        assertFalse(servers.isEmpty());
+        servers.forEach(s -> {
+            assertFalse(s.alias().isBlank());
+            assertFalse(s.apps().isEmpty());
+        });
     }
 }

@@ -3,21 +3,16 @@ package dev.kamil.fabric;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.kamil.fabric.notes.NoteStore;
-import dev.kamil.fabric.notes.NotesWindow;
 import dev.kamil.fabric.quotes.QuoteStore;
 import dev.kamil.fabric.quotes.QuotesWindow;
 import dev.kamil.fabric.session.Account;
 import dev.kamil.fabric.session.Database;
 import dev.kamil.fabric.settings.AppSettings;
 import dev.kamil.fabric.settings.SettingsWindow;
-import dev.kamil.fabric.tasks.TaskStore;
-import dev.kamil.fabric.tasks.TasksWindow;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -102,22 +97,12 @@ class SelectionContrastE2ETest {
         var home = dir.resolve("home");
         java.nio.file.Files.createDirectories(home);
         var db = Database.at(dir.resolve("db")).migrate();
-        var tasks = new TaskStore(db);
-        tasks.add("one", LocalDate.now());
-        tasks.add("two", LocalDate.now().plusDays(1));
-        tasks.add("three", LocalDate.now().minusDays(1));
         var quotes = new QuoteStore(db);
         quotes.add("First quote", "Ann");
         quotes.add("Second quote", "Bob");
         quotes.add("Third quote", "Cy");
-        var notes = new NoteStore(db);
-        notes.create("Alpha", "body one", false);
-        notes.create("Beta", "body two", false);
-        notes.add("inbox item");
 
-        checkWindow("Tasks", () -> TasksWindow.open(null, db));
         checkWindow("Quotes", () -> QuotesWindow.open(null, db, () -> { }));
-        checkWindow("Notes", () -> NotesWindow.open(null, db));
         checkWindow("Settings", () -> SettingsWindow.open(null, new AppSettings(db), dir.resolve("settings"),
                 Account.personal(home)));
         finish();
@@ -469,7 +454,7 @@ class SelectionContrastE2ETest {
                 }
             }
         }
-        layers.add(Color.web("#141211"));
+        layers.add(Color.web("#191a1c"));
         return composite(layers);
     }
 

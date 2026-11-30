@@ -33,4 +33,12 @@ class DockerTest {
     void skipsBlankAndMalformedLines() {
         assertEquals(0, Docker.parse(List.of("", "garbage")).size());
     }
+
+    @Test
+    void malformedLinesAreCounted() {
+        var skipped = new int[1];
+        var list = Docker.parse(List.of("", "garbage", "a|b|c|running|Up 1h|"), skipped);
+        assertEquals(1, list.size());
+        assertEquals(1, skipped[0]);
+    }
 }

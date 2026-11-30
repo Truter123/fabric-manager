@@ -10,12 +10,19 @@ import dev.kamil.fabric.session.Tool;
 import com.pty4j.PtyProcessBuilder;
 import com.techsenger.jeditermfx.ui.DefaultHyperlinkFilter;
 import com.techsenger.jeditermfx.ui.JediTermFxWidget;
+import com.techsenger.jeditermfx.core.TerminalDisplay;
+import com.techsenger.jeditermfx.core.model.JediTerminal;
+import com.techsenger.jeditermfx.core.model.StyleState;
+import com.techsenger.jeditermfx.core.model.TerminalTextBuffer;
+import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -52,7 +59,7 @@ public final class TerminalTab extends Tab {
     static final long BUSY_NANOS = 2_000_000_000L;
     /** Value of the last-output stamp when nothing has been printed yet. */
     static final long NEVER = Long.MIN_VALUE;
-    private static final Color EXITED_COLOR = Color.web("#d96b75");
+    private static final Color EXITED_COLOR = Color.web("#f8697a");
 
     private static final String NEWLINE_IN_PROMPT = "\u001b\r";
     /** CSI Z: back-tab. JavaFX would use Shift+Tab for focus traversal, so the tool never sees it otherwise. */
@@ -458,8 +465,9 @@ public final class TerminalTab extends Tab {
     }
 
     /**
-     * True when the tool runs in this tab, or a shell has a child process (a dev server, vim, ssh): the tab's own
-     * shell or the split one.
+     * True when the tool runs in this tab, or a shell has a running program (a dev server, vim, ssh): the tab's own
+     * shell or the split one. A child counts only once it is {@link #MIN_PROGRAM_AGE} old: the shell forks
+     * short-lived helpers itself (profile scripts, prompt hooks), which are not something the user started.
      */
     public boolean busy() {
         return status() == Status.TOOL_RUNNING || (tool.isShell() && shellBusy(connector))
@@ -468,15 +476,23 @@ public final class TerminalTab extends Tab {
 
     private static boolean shellBusy(PtyTtyConnector shell) {
         try {
-            return shell.isConnected() && ProcessHandle.of(shell.pid()).filter(TerminalTab::hasChildren).isPresent();
+            return shell.isConnected() && ProcessHandle.of(shell.pid()).filter(p -> hasRunningProgram(p, Instant.now())).isPresent();
         } catch (RuntimeException e) {
             return false;
         }
     }
 
-    /** True while the process has a live child. */
-    static boolean hasChildren(ProcessHandle process) {
-        return process.children().findAny().isPresent();
+    /** A child younger than this is a profile or prompt helper, not a program the user started. */
+    static final java.time.Duration MIN_PROGRAM_AGE = java.time.Duration.ofSeconds(1);
+
+    /** True while the shell has a child alive for at least {@link #MIN_PROGRAM_AGE} as of {@code now}. */
+    static boolean hasRunningProgram(ProcessHandle shell, Instant now) {
+        return shell.children().anyMatch(c -> oldEnough(c.info().startInstant(), now));
+    }
+
+    /** An unknown start counts as old enough: the safe side is to ask. */
+    static boolean oldEnough(Optional<Instant> start, Instant now) {
+        return start.isEmpty() || !start.get().plus(MIN_PROGRAM_AGE).isAfter(now);
     }
 
     /** Asks first when something is still running, so one stray click does not end it. */
@@ -502,7 +518,7 @@ public final class TerminalTab extends Tab {
      * Frees the terminal and the session's event file once. Removing a tab from code does not fire
      * onClosed, so every close path calls this.
      */
-    private void release() {
+    void release() {
         if (released) {
             return;
         }
@@ -518,6 +534,7 @@ public final class TerminalTab extends Tab {
         widget.close();
         try {
             Files.deleteIfExists(ClaudeEvents.eventsDir().resolve(sessionId));
+            Files.deleteIfExists(ClaudeEvents.feedFile(ClaudeEvents.eventsDir(), sessionId));
         } catch (IOException ex) {
             // best effort
         }
@@ -540,13 +557,22 @@ public final class TerminalTab extends Tab {
 
     /** Widget plus pty process with the filters and key handling every pane of the tab gets; not started yet. */
     private Pane createPane(String[] command, String title, String id, Runnable onExit) {
-        var w = new JediTermFxWidget(120, 36, new TerminalSettings());
+        var w = new JediTermFxWidget(120, 36, new TerminalSettings()) {
+            @Override
+            protected @NotNull JediTerminal createTerminal(@NotNull TerminalDisplay display,
+                    @NotNull TerminalTextBuffer textBuffer, @NotNull StyleState initialStyleState) {
+                return new SafeTerminal(display, textBuffer, initialStyleState);
+            }
+        };
         var c = new PtyTtyConnector(startProcess(command, directory, account, id), title);
         var pane = new Pane(w, c);
         w.setTtyConnector(c);
         w.addHyperlinkFilter(new DefaultHyperlinkFilter());
         w.addHyperlinkFilter(new FilePathLinks(directory));
         w.addListener(x -> onExit.run());
+        w.getTerminalPanel().setRunSelectionHandler(this::runInShell);
+        w.getTerminalPanel().setNothingToPasteListener(() ->
+                hint(w.getTerminalPanel().getCanvas(), "Nothing to paste: the clipboard has no text"));
         w.getPane().addEventFilter(KeyEvent.ANY, e -> forwardKeys(pane, e));
         var canvas = w.getTerminalPanel().getCanvas();
         canvas.addEventFilter(ScrollEvent.SCROLL, e -> scrollBack(pane, e));
@@ -557,6 +583,21 @@ public final class TerminalTab extends Tab {
             }
         });
         return pane;
+    }
+
+    /** A short tooltip over the terminal; works in the main window and in a shell window alike. */
+    private static void hint(javafx.scene.Node node, String text) {
+        var scene = node.getScene();
+        var bounds = node.localToScreen(node.getBoundsInLocal());
+        if (scene == null || scene.getWindow() == null || bounds == null) {
+            return;
+        }
+        var tip = new javafx.scene.control.Tooltip(text);
+        tip.setAutoHide(true);
+        tip.show(scene.getWindow(), bounds.getMinX() + 16, bounds.getMinY() + 16);
+        var pause = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(2));
+        pause.setOnFinished(e -> tip.hide());
+        pause.play();
     }
 
     static Orientation toggled(Orientation orientation) {
@@ -574,13 +615,103 @@ public final class TerminalTab extends Tab {
         second = createPane(new String[]{shell, "--login"}, "shell", UUID.randomUUID().toString(),
                 () -> Platform.runLater(this::unsplit));
         setContent(null);
-        split = new SplitPane(widget.getPane(), second.widget().getPane());
+        split = new SplitPane(widget.getPane(), withCloseBar(second));
         split.setOrientation(Orientation.HORIZONTAL);
         split.setDividerPositions(0.5);
         setContent(split);
         second.widget().start();
         secondFocused = true;
         focusActive();
+    }
+
+    /** The split shell under a strip with a Close button, so it can be closed without typing exit. */
+    private javafx.scene.Node withCloseBar(Pane pane) {
+        var name = new Label("Shell");
+        var gap = new Region();
+        HBox.setHgrow(gap, javafx.scene.layout.Priority.ALWAYS);
+        var close = new Button("✕ Close");
+        close.setFocusTraversable(false);
+        close.setOnAction(e -> closeSplit());
+        var bar = new HBox(10, name, gap, close);
+        bar.getStyleClass().addAll("undo-bar", "shell-bar");
+        bar.setAlignment(Pos.CENTER_LEFT);
+        var box = new javafx.scene.layout.BorderPane(pane.widget().getPane());
+        box.setTop(bar);
+        return box;
+    }
+
+    /** Runs a selected command in the shell beside the session, opening that split shell first. */
+    public void runInShell(String selection) {
+        var script = scriptToRun(selection);
+        if (script.isEmpty()) {
+            return;
+        }
+        if (second == null) {
+            toggleSplit();
+        }
+        try {
+            second.widget().getTtyConnector().write(script + "\r");
+        } catch (IOException e) {
+            // the shell is gone; the split closes on its own
+        }
+        secondFocused = true;
+        focusActive();
+    }
+
+    private static final java.util.regex.Pattern BASH_CALL =
+            java.util.regex.Pattern.compile("^(?:[⏺●]\\s*)?Bash\\((.*)\\)$", java.util.regex.Pattern.DOTALL);
+
+    /**
+     * Selected text as shell input: Claude's "Bash(...)" call becomes its command, a leading "$ " prompt goes,
+     * blank edge lines go, and lines end in CR so each one runs.
+     */
+    static String scriptToRun(String selection) {
+        var text = selection.strip();
+        var call = BASH_CALL.matcher(text);
+        if (call.matches()) {
+            text = call.group(1).strip();
+        }
+        var lines = text.split("\\R", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].startsWith("$ ")) {
+                lines[i] = lines[i].substring(2);
+            }
+        }
+        return com.techsenger.jeditermfx.ui.TerminalPanel.sanitizePaste(String.join("\n", lines).strip());
+    }
+
+    /** True while a program runs in the split shell. */
+    boolean splitBusy() {
+        return second != null && shellBusy(second.connector());
+    }
+
+    /** True while the tab shows a split shell. */
+    boolean hasSplit() {
+        return second != null;
+    }
+
+    /**
+     * Closes the split shell when it has focus, asking first while a program runs in it; the tab stays.
+     * False when there is no split or the main pane has focus, so the caller closes the tab instead.
+     */
+    public boolean closeSplitIfFocused() {
+        if (second == null || !secondFocused) {
+            return false;
+        }
+        closeSplit();
+        return true;
+    }
+
+    private void closeSplit() {
+        if (second == null) {
+            return;
+        }
+        if (shellBusy(second.connector()) && getTabPane() != null
+                && !Dialogs.confirm(getTabPane().getScene().getWindow(), "Close the split shell?",
+                "A program is still running in this shell. Closing it ends it.", "Close shell")) {
+            return;
+        }
+        unsplit();
     }
 
     /** The second shell ended (or the tab closes): back to the single widget. */
@@ -627,6 +758,10 @@ public final class TerminalTab extends Tab {
                 return;
             }
         }
+        if (event.getEventType() == KeyEvent.KEY_PRESSED && windowAccelerator(pane, event)) {
+            event.consume();
+            return;
+        }
         boolean plain = !event.isControlDown() && !event.isAltDown() && !event.isMetaDown();
         if (event.getEventType() == KeyEvent.KEY_PRESSED) {
             var sequence = sequenceFor(event.getCode(), event.isShiftDown(), event.isControlDown(),
@@ -643,6 +778,32 @@ public final class TerminalTab extends Tab {
                 && ("\t".equals(event.getCharacter()) || (event.isShiftDown() && "\r".equals(event.getCharacter())))) {
             event.consume();
         }
+    }
+
+    /** Ctrl+Shift keys the terminal itself handles: copy, paste, split and the pane focus brackets. */
+    private static boolean terminalOwns(KeyCode code) {
+        return code == KeyCode.C || code == KeyCode.V || code == KeyCode.D
+                || code == KeyCode.OPEN_BRACKET || code == KeyCode.CLOSE_BRACKET;
+    }
+
+    /**
+     * Runs the window's Ctrl+Shift accelerator for a key whose text is a control character: the terminal would send
+     * that character to the pty and consume the event, so the scene's accelerators never saw it.
+     */
+    private static boolean windowAccelerator(Pane pane, KeyEvent event) {
+        var text = event.getText();
+        var scene = pane.widget().getPane().getScene();
+        if (scene == null || !event.isControlDown() || !event.isShiftDown() || event.isAltDown() || event.isMetaDown()
+                || text.isEmpty() || !Character.isISOControl(text.codePointAt(0)) || terminalOwns(event.getCode())) {
+            return false;
+        }
+        for (var accelerator : scene.getAccelerators().entrySet()) {
+            if (accelerator.getKey().match(event)) {
+                accelerator.getValue().run();
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Scrolls the scrollback; leaves the event to the widget when the app owns the mouse or the screen. */

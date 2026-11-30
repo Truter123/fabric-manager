@@ -179,9 +179,9 @@ public final class OverviewGrid extends StackPane {
     private static Card card(AgentsPanel.Agent agent, TerminalTab tab, List<String> lines) {
         Color dot;
         if (agent.exited()) {
-            dot = Color.web("#d96b75");
+            dot = Color.web("#f8697a");
         } else if (tab.cachedStatus() == TerminalTab.Status.SHELL) {
-            dot = Color.web("#5c5653");
+            dot = Color.web("#6f737a");
         } else {
             dot = SessionSidebar.runningColor(agent.activity());
         }
@@ -240,7 +240,7 @@ public final class OverviewGrid extends StackPane {
             top.getChildren().add(new Label("📌"));
         }
         if (card.unseen()) {
-            top.getChildren().add(new Circle(4, Color.web("#ff7a3d")));
+            top.getChildren().add(new Circle(4, Color.web("#548af7")));
         }
         var box = new VBox(4, top);
         var meta = meta(card);

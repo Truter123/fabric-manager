@@ -1,5 +1,6 @@
 package dev.kamil.fabric.git;
 
+import dev.kamil.fabric.Clip;
 import dev.kamil.fabric.Dialogs;
 import dev.kamil.fabric.session.HistoryWindow;
 import java.nio.file.Path;
@@ -151,7 +152,12 @@ public final class ChangesWindow {
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.setPadding(new Insets(6));
 
-        var footer = new VBox(bar, Dialogs.keyHint("Enter (in the message) commit   Esc close"));
+        var hint = Dialogs.keyHint("Enter (in the message) commit   Ctrl+C copy path   Esc close");
+        Clip.onCtrlC(list, () -> {
+            var change = list.getSelectionModel().getSelectedItem();
+            return change == null ? null : change.path();
+        }, hint);
+        var footer = new VBox(bar, hint);
         var root = new BorderPane(split, null, null, footer, null);
         root.getStyleClass().addAll("root", "history");
         return root;

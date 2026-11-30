@@ -155,27 +155,6 @@ public final class GitRepo {
         return result;
     }
 
-    /**
-     * Checks out {@code branch} (created from HEAD when it does not exist) in
-     * {@code <root-parent>/<root-name>-worktrees/<branch with / as ->} and returns that folder.
-     */
-    public Path addWorktree(String branch) throws GitException {
-        ok("check-ref-format", "--branch", branch);
-        var dir = root.resolveSibling(root.getFileName() + "-worktrees").resolve(branch.replace('/', '-'));
-        try {
-            Files.createDirectories(dir.getParent());
-        } catch (IOException e) {
-            throw new GitException("Cannot create " + dir.getParent() + ": " + e.getMessage());
-        }
-        var exists = run(List.of("show-ref", "--verify", "--quiet", "refs/heads/" + branch)).code() == 0;
-        if (exists) {
-            ok("worktree", "add", dir.toString(), branch);
-        } else {
-            ok("worktree", "add", "-b", branch, dir.toString());
-        }
-        return dir;
-    }
-
     private static boolean sameDir(Path a, Path b) {
         try {
             return a.toRealPath().equals(b.toRealPath());

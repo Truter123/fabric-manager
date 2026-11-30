@@ -18,27 +18,26 @@ Tabbed JavaFX terminal for Claude Code, Codex, Gemini, Aider or any CLI. Java 25
 | Ctrl+Shift+D | split terminal (in a terminal): shell beside the session (again = switch orientation); duplicate session (elsewhere) |
 | Ctrl+Shift+[ / Ctrl+Shift+] | move focus between the two panes of a split tab (clicking a pane works too) |
 | Ctrl+Shift+H | git history of the current tab's repository |
-| Ctrl+Shift+, | Settings: General, Terminal, Notifications, Accounts, Body double, Claude Code (changes save at once; Esc clears the search, Esc again closes; the Claude Code group opens the config browser for CLAUDE.md, settings, skills, agents…) |
-| Ctrl+Shift+S | snippets: fuzzy picker, types the chosen snippet into the active terminal |
-| Ctrl+Shift+J | notes |
-| Ctrl+Shift+K | tasks: notes with an optional due date (Overdue / Today / Later / No date) |
+| Ctrl+Shift+, | Settings: General, Terminal, Notifications, Accounts, Claude Code (changes save at once; Esc clears the search, Esc again closes; the Claude Code group opens the config browser for CLAUDE.md, settings, skills, agents…) |
 | Ctrl+Shift+P | processes: all Docker containers and your Java / Node (Angular) processes; start, stop, logs; a stats bar on top shows CPU / GPU / NVMe temperature, CPU load, RAM and battery (read from /sys and /proc, only while the window is open) |
-| Ctrl+Shift+V | body double: show / hide the small always-on-top video window |
 | Ctrl+Shift+Q | your quotes |
-| Ctrl+Shift+E | English sentences |
 | Ctrl+Shift+G | SSH: pick a host and open it in a new tab; add, edit, delete or hide hosts |
 | Ctrl+Shift+I | Water: today's water, Drank / Skip, reminder settings |
-| Ctrl+Shift+B | new session in a git worktree |
-| Ctrl+Shift+C | git changes of this session |
+| Ctrl+Shift+S | git changes of this session |
+| Ctrl+Shift+X | run or copy a command from Claude's last answer (a list of its code blocks: Enter runs in the split shell, C copies) |
 | Ctrl+Shift+M | fleet servers and app status |
-| Ctrl+Shift+F | search Claude transcripts |
+| Ctrl+Shift+B | keep the window above other windows (again = off) |
 | (sidebar) | the session sidebar is always shown (its footer shows token usage and cost: today and the current 5-hour block; each Claude session row shows its context fill; the quota is fetched once at start and then refreshed only while the usage panel is expanded, the collapsed line shows the last numbers with their age) |
 | Ctrl+Shift+A | agents panel: show / hide the right panel listing open Claude tabs (state, project, account, context, unread), waiting first; click a row to jump to the tab. A status line under the terminal shows state, context %, git branch and account of the active tab |
+| Ctrl+Shift+L | live map: show / hide a panel with the active Claude tab's ten stations around the model, pulses on each tool call and a feed of recent calls (idea from [lot-map](https://github.com/alexeyw/lot-map)) |
 | Ctrl+Shift+O | overview: one card per session with its last output; Enter/click jumps, 1–9 picks, Esc closes |
 | Ctrl+Tab / Ctrl+Shift+Tab | next / previous tab |
 | F1 | keys: the cheat sheet of all these keys (F1 or Esc closes it) |
 | Shift+Tab | passed to the tool (Claude mode switch) |
 | Shift+Enter | new line in the prompt (sends ESC CR) |
+| Ctrl+Shift+W | close the split shell when it has focus (otherwise the tab) |
+| Ctrl+Shift+C / Ctrl+Insert | copy (Ctrl+C copies when text is selected) |
+| Ctrl+Shift+V / Shift+Insert | paste (Ctrl+V is Claude's image paste) |
 
 File paths like `src/a/B.java:12` in terminal output are clickable (opens IntelliJ, else xdg-open).
 
@@ -94,22 +93,6 @@ default) plays a sound with `canberra-gtk-play`.
   Tick "Show hidden" to see hidden hosts.
 - Enter opens the host in a new tab: `ssh -- '<alias>'` for config hosts,
   `ssh [-p port] [-i key] -- 'user@host'` for app hosts.
-
-## Tasks
-
-- Press Ctrl+Shift+K to open the task list. Type a task and press Enter.
-- Pick a due date with the date field or the Today / Tomorrow / No date buttons.
-- Tasks are grouped as Overdue, Today, Later and No date. The window title shows how many are overdue or due today.
-- Tick a task to finish it. Open the Done section to see the last 50 and untick one to bring it back.
-- Right-click a task to change its date or delete it. The Delete key also works.
-
-## Body double
-
-- Press Ctrl+Shift+V to show or hide a small always-on-top video window (body doubling, study-with-me, English shadowing).
-- Paste a YouTube link and press Enter. It needs `yt-dlp` on the PATH (or `/snap/bin/yt-dlp`); the stream is resolved in the background.
-- The Recent list holds the last 10 videos; reopening one resumes where you stopped (position saved every 10 s and on close).
-- Controls: play / pause, -5 s, +5 s, mute, loop (on by default), opacity. Space = play / pause, Left / Right = -5 / +5 s.
-- If the stream link expires, it is resolved again once and playback continues from the same place.
 
 ## Git
 

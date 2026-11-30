@@ -101,6 +101,6 @@ class BranchPopupE2ETest {
         assertEquals(1, hints.size());
         assertEquals("↑↓ choose   Enter switch   Esc close", hints.get(0).getText());
         assertNotNull(hints.get(0).getTextFill());
-        assertEquals(Color.web("#9a9390"), fx(() -> hints.get(0).getTextFill()));
+        assertEquals(Color.web("#a2a5ad"), fx(() -> hints.get(0).getTextFill()));
     }
 }

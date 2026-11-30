@@ -463,6 +463,27 @@ class ChangesWindowE2ETest {
         openDirtyRepo();
         var hints = fx(() -> window.stage().getScene().getRoot().lookupAll(".key-hint").stream().map(n -> ((Label) n).getText()).toList());
         assertEquals(1, hints.size(), hints.toString());
-        assertEquals("Enter (in the message) commit   Esc close", hints.get(0));
+        assertEquals("Enter (in the message) commit   Ctrl+C copy path   Esc close", hints.get(0));
+    }
+
+    private static void ctrlC(javafx.scene.Node target) {
+        target.requestFocus();
+        target.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                javafx.scene.input.KeyCode.C, false, true, false, false));
+    }
+
+    private static String clipboard() throws Exception {
+        return fx(() -> javafx.scene.input.Clipboard.getSystemClipboard().getString());
+    }
+
+    @Test
+    void ctrlCOnTheSelectedRowCopiesItsPath() throws Exception {
+        openDirtyRepo();
+        select("a.txt");
+        fx(() -> {
+            ctrlC(list());
+            return null;
+        });
+        assertEquals("a.txt", clipboard());
     }
 }

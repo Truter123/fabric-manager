@@ -36,7 +36,7 @@ class TabActivityTest {
 
     @Test
     void exitedDotIsRedWhateverTheActivity() {
-        var red = Color.web("#d96b75");
+        var red = Color.web("#f8697a");
         assertEquals(red, TerminalTab.dotColor(null, true));
         assertEquals(red, TerminalTab.dotColor(Activity.WORKING, true));
     }

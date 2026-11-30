@@ -266,4 +266,26 @@ class HistoryWindowE2ETest {
         assertTrue(hints.get(0).contains("Esc"), hints.get(0));
         assertTrue(hints.get(0).contains("F5"), hints.get(0));
     }
+
+    private static void ctrlC(javafx.scene.Node target) {
+        target.requestFocus();
+        target.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                javafx.scene.input.KeyCode.C, false, true, false, false));
+    }
+
+    private static String clipboard() throws Exception {
+        return fx(() -> javafx.scene.input.Clipboard.getSystemClipboard().getString());
+    }
+
+    @Test
+    void ctrlCOnTheSelectedCommitCopiesItsFullHash() throws Exception {
+        fx(() -> {
+            table().getSelectionModel().select(1);
+            ctrlC(table());
+            return null;
+        });
+        var hash = fx(() -> table().getSelectionModel().getSelectedItem().hash());
+        assertEquals(40, hash.length());
+        assertEquals(hash, clipboard());
+    }
 }

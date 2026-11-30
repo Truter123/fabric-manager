@@ -23,6 +23,26 @@ class TranscriptUsageTest {
     }
 
     @Test
+    void titleIsLastAiTitleAndRenameWins() throws IOException {
+        var file = dir.resolve("titled.jsonl");
+        Files.writeString(file, """
+                {"type":"ai-title","aiTitle":"First idea","sessionId":"s1"}
+                {"type":"ai-title","aiTitle":"Default session name","sessionId":"s1"}
+                """);
+        var usage = new TranscriptUsage(file).refresh();
+        assertEquals("Default session name", usage.title());
+
+        Files.writeString(file, "{\"type\":\"custom-title\",\"customTitle\":\"my name\",\"sessionId\":\"s1\"}\n",
+                StandardOpenOption.APPEND);
+        assertEquals("my name", usage.refresh().title());
+    }
+
+    @Test
+    void titleIsEmptyWithoutTitleLines() throws IOException {
+        assertEquals("", new TranscriptUsage(fixture("session.jsonl")).refresh().title());
+    }
+
+    @Test
     void duplicateMessageIdKeepsLastLine() throws IOException {
         var usage = new TranscriptUsage(fixture("session.jsonl")).refresh();
         assertEquals(2, usage.turns().size());

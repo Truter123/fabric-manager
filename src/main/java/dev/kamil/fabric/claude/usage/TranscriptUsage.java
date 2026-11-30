@@ -45,6 +45,8 @@ public final class TranscriptUsage {
     private long offset;
     private final Map<String, Turn> turns = new LinkedHashMap<>();
     private Turn last;
+    private String aiTitle = "";
+    private String customTitle = "";
 
     public TranscriptUsage(Path file) {
         this.file = file;
@@ -96,6 +98,9 @@ public final class TranscriptUsage {
             return this;
         }
         for (var line : readNew()) {
+            if (line.contains("\"ai-title\"") || line.contains("\"custom-title\"")) {
+                readTitle(line);
+            }
             parseLine(line).ifPresent(turn -> {
                 var key = turn.id().isEmpty() ? "line-" + turns.size() : turn.id();
                 turns.remove(key);
@@ -106,6 +111,21 @@ public final class TranscriptUsage {
         return this;
     }
 
+    /** Keeps the last title Claude Code wrote: "ai-title" is its own summary, "custom-title" comes from /rename. */
+    private void readTitle(String line) {
+        try {
+            var root = JSON.readTree(line);
+            switch (root.path("type").asText()) {
+                case "ai-title" -> aiTitle = root.path("aiTitle").asText("").strip();
+                case "custom-title" -> customTitle = root.path("customTitle").asText("").strip();
+                default -> {
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // not a title line
+        }
+    }
+
     private List<String> readNew() throws IOException {
         try (var channel = FileChannel.open(file, StandardOpenOption.READ)) {
             long size = channel.size();
@@ -113,6 +133,8 @@ public final class TranscriptUsage {
                 offset = 0;
                 turns.clear();
                 last = null;
+                aiTitle = "";
+                customTitle = "";
             }
             var buffer = ByteBuffer.allocate((int) (size - offset));
             channel.position(offset);
@@ -148,6 +170,11 @@ public final class TranscriptUsage {
     /** Context tokens after the last assistant turn: input + cache read + cache creation. */
     public synchronized long contextTokens() {
         return last == null ? 0 : last.context();
+    }
+
+    /** Session title: the /rename title, else Claude's own title, else empty. */
+    public synchronized String title() {
+        return customTitle.isEmpty() ? aiTitle : customTitle;
     }
 
     /** Model of the last assistant turn, or empty. */

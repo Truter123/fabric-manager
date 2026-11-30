@@ -27,8 +27,11 @@ public final class KeySheet {
     static final List<TerminalKey> TERMINAL_KEYS = List.of(
             new TerminalKey("Ctrl+Shift+D", "split: shell beside the session (again = switch orientation)"),
             new TerminalKey("Ctrl+Shift+[ / Ctrl+Shift+]", "move focus between the two panes of a split"),
+            new TerminalKey("Ctrl+Shift+W", "close the split shell when it has focus (otherwise the tab)"),
             new TerminalKey("Shift+Tab", "passed to the tool (Claude mode switch)"),
-            new TerminalKey("Shift+Enter", "new line in the prompt"));
+            new TerminalKey("Shift+Enter", "new line in the prompt"),
+            new TerminalKey("Ctrl+Shift+C / Ctrl+Insert", "copy (Ctrl+C copies when text is selected)"),
+            new TerminalKey("Ctrl+Shift+V / Shift+Insert", "paste (Ctrl+V is Claude's image paste)"));
 
     private static Stage open;
 

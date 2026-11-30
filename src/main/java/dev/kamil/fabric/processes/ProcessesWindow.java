@@ -61,6 +61,7 @@ public final class ProcessesWindow {
     private List<DockerContainer> allContainers = List.of();
     private List<DevProcess> allProcesses = List.of();
     private String dockerError;
+    private final Label unreadable = new Label();
     private String actionError;
     private String busy;
     private volatile boolean running = true;
@@ -161,7 +162,11 @@ public final class ProcessesWindow {
         split.setDividerPositions(0.4);
 
         status.getStyleClass().add("history-meta");
-        var statusBar = new HBox(status);
+        unreadable.setId("unreadable");
+        unreadable.getStyleClass().add("history-meta");
+        unreadable.visibleProperty().bind(unreadable.textProperty().isNotEmpty());
+        unreadable.managedProperty().bind(unreadable.visibleProperty());
+        var statusBar = new HBox(12, status, unreadable);
         statusBar.setPadding(new Insets(6, 8, 6, 8));
         var footer = new VBox(statusBar, Dialogs.keyHint("Ctrl+F filter   F5 refresh   Esc close"));
 
@@ -323,6 +328,7 @@ public final class ProcessesWindow {
     private void load() {
         var listing = docker.list();
         var processes = devProcesses.list();
+        int skipped = docker.skipped() + devProcesses.skipped();
         Platform.runLater(() -> {
             if (!running) {
                 return;
@@ -330,6 +336,7 @@ public final class ProcessesWindow {
             allContainers = listing.containers();
             dockerError = listing.error();
             allProcesses = processes;
+            unreadable.setText(skipped == 0 ? "" : skipped + " hidden (could not be read)");
             applyFilter();
         });
     }

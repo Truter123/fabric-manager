@@ -36,9 +36,9 @@ import org.junit.jupiter.api.Test;
  */
 class ThemeStatusE2ETest {
 
-    private static final Color MUTED = Color.web("#9a9390");
-    private static final Color ACCENT = Color.web("#ff7a3d");
-    private static final Color TEXT = Color.web("#e8e4e1");
+    private static final Color MUTED = Color.web("#a2a5ad");
+    private static final Color ACCENT = Color.web("#2f6de8");
+    private static final Color TEXT = Color.web("#dfe1e5");
     private static final PseudoClass FOCUSED = PseudoClass.getPseudoClass("focused");
 
     @BeforeAll
@@ -58,8 +58,8 @@ class ThemeStatusE2ETest {
 
     @Test
     void mutedTextPassesAaOnTheHoverBackground() {
-        assertTrue(contrast(MUTED, Color.web("#262220")) >= 4.5);
-        assertTrue(contrast(MUTED, Color.web("#141211")) >= 4.5);
+        assertTrue(contrast(MUTED, Color.web("#34363b")) >= 4.5);
+        assertTrue(contrast(MUTED, Color.web("#191a1c")) >= 4.5);
     }
 
     @Test

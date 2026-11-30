@@ -21,7 +21,7 @@ val javafxPlatform = "linux"
 dependencies {
     implementation("com.techsenger.jeditermfx:jeditermfx-ui:1.1.0")
     implementation("org.jetbrains.pty4j:pty4j:0.14.0")
-    for (module in listOf("base", "graphics", "controls", "media")) {
+    for (module in listOf("base", "graphics", "controls")) {
         implementation("org.openjfx:javafx-$module:$javafxVersion:$javafxPlatform")
     }
     implementation("com.fasterxml.jackson.core:jackson-databind:2.22.3")

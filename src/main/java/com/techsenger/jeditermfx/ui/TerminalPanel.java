@@ -57,6 +57,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicInteger;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -187,6 +188,8 @@ public class TerminalPanel implements TerminalDisplay, TerminalActionProvider {
     private boolean updateSelectedText = true;
 
     private final TerminalCopyPasteHandler myCopyPasteHandler;
+    /** Runs the selected text as a shell command; null hides "Run in Shell" from the menu. */
+    private @Nullable Consumer<String> myRunSelection;
 
     private final SettingsProvider mySettingsProvider;
 
@@ -234,6 +237,7 @@ public class TerminalPanel implements TerminalDisplay, TerminalActionProvider {
     private TerminalTypeAheadManager myTypeAheadManager;
 
     private volatile boolean myBracketedPasteMode;
+    private volatile Runnable myNothingToPasteListener = () -> { };
 
     private boolean myUsingAlternateBuffer = false;
 
@@ -299,7 +303,7 @@ public class TerminalPanel implements TerminalDisplay, TerminalActionProvider {
 
     @NotNull
     protected TerminalCopyPasteHandler createCopyPasteHandler() {
-        return new DefaultTerminalCopyPasteHandler();
+        return new FxCopyPasteHandler();
     }
 
     protected void reinitFontAndResize() {
@@ -379,6 +383,10 @@ public class TerminalPanel implements TerminalDisplay, TerminalActionProvider {
             this.canvas.requestFocus();
             if (mySelection.get() != null) {
                 updateSelectedText();
+                // double/triple click selections are copied by doOnMouseClicked
+                if (e.getClickCount() <= 1 && mySettingsProvider.copyOnSelect()) {
+                    handleCopyOnSelect();
+                }
             }
             repaint();
         });
@@ -427,9 +435,6 @@ public class TerminalPanel implements TerminalDisplay, TerminalActionProvider {
         }
         repaint();
         mySelection.get().updateEnd(charCoords);
-        if (mySettingsProvider.copyOnSelect()) {
-            handleCopyOnSelect();
-        }
         if (e.getY() < 0) {
             moveScrollBar((int) ((e.getY()) * SCROLL_SPEED));
         }
@@ -615,7 +620,9 @@ public class TerminalPanel implements TerminalDisplay, TerminalActionProvider {
         if (myRepaintTimeLine != null) {
             myRepaintTimeLine.stop();
         }
-        myRepaintTimeLine = new Timeline(new KeyFrame(Duration.millis(1000 / myMaxFPS), new WeakRedrawTimer(this)));
+        var redraw = new WeakRedrawTimer(this);
+        myRepaintTimeLine = new Timeline(new KeyFrame(Duration.millis(1000 / myMaxFPS), redraw));
+        redraw.timeline = myRepaintTimeLine;
         myRepaintTimeLine.setCycleCount(Timeline.INDEFINITE);
         myRepaintTimeLine.play();
     }
@@ -696,6 +703,9 @@ public class TerminalPanel implements TerminalDisplay, TerminalActionProvider {
 
         private WeakReference<TerminalPanel> ref;
 
+        /** The timeline this handler runs in; the event source is the KeyFrame, not the Timeline. */
+        Timeline timeline;
+
         public WeakRedrawTimer(TerminalPanel terminalPanel) {
             this.ref = new WeakReference<TerminalPanel>(terminalPanel);
         }
@@ -714,10 +724,7 @@ public class TerminalPanel implements TerminalDisplay, TerminalActionProvider {
                         logger.error("Error while terminal panel redraw", ex);
                     }
                 }
-            } else { // terminalPanel was garbage collected
-                Timeline timeline = (Timeline) e.getSource();
-                //TODO???
-                //timeline.removeActionListener(this);
+            } else if (timeline != null) { // terminalPanel was garbage collected
                 timeline.stop();
             }
         }
@@ -801,7 +808,8 @@ public class TerminalPanel implements TerminalDisplay, TerminalActionProvider {
         if (selectionStart == null || selectionEnd == null) {
             return;
         }
-        String selectedText = SelectionUtil.getSelectedText(selectionStart, selectionEnd, myTerminalTextBuffer);
+        String selectedText = cleanCopy(SelectionUtil.getSelectedText(selectionStart, selectionEnd, myTerminalTextBuffer),
+                myTermSize.getColumns());
         if (selectedText.length() != 0) {
             myCopyPasteHandler.setContents(selectedText, useSystemSelectionClipboardIfAvailable);
         }
@@ -809,31 +817,156 @@ public class TerminalPanel implements TerminalDisplay, TerminalActionProvider {
 
     private void pasteFromClipboard(boolean useSystemSelectionClipboardIfAvailable) {
         String text = myCopyPasteHandler.getContents(useSystemSelectionClipboardIfAvailable);
-        if (text == null) {
-            return;
-        }
         try {
-            // Sanitize clipboard text to use CR as the line separator.
-            // See https://github.com/JetBrains/jediterm/issues/136.
-            if (!isWindows()) {
-                // On Windows, Java automatically does this CRLF->LF sanitization, but
-                // other terminals on Unix typically also do this sanitization, so
-                // maybe JediTerm also should.
-                text = text.replace("\r\n", "\n");
-            }
-            text = text.replace('\n', '\r');
-            if (myBracketedPasteMode) {
-                text = "\u001b[200~" + text + "\u001b[201~";
-            }
-            myTerminalStarter.sendString(text, true);
+            pasteInto(text, myBracketedPasteMode, t -> myTerminalStarter.sendString(t, true), () -> {
+                logger.info("paste: the clipboard has no text");
+                myNothingToPasteListener.run();
+            });
         } catch (RuntimeException e) {
             logger.info("", e);
         }
     }
 
-    @Nullable
-    private String getClipboardString() {
-        return myCopyPasteHandler.getContents(false);
+    /** Called when a paste finds no text on the clipboard (an image or files only); the host shows the feedback. */
+    public void setNothingToPasteListener(Runnable listener) {
+        myNothingToPasteListener = listener == null ? () -> { } : listener;
+    }
+
+    /** Sanitises {@code text} (CR line ends), wraps it for bracketed paste and sends it; {@code onEmpty} when no text. */
+    static void pasteInto(@Nullable String text, boolean bracketed, java.util.function.Consumer<String> send,
+            Runnable onEmpty) {
+        if (text == null || text.isEmpty()) {
+            onEmpty.run();
+            return;
+        }
+        text = sanitizePaste(text);
+        if (bracketed) {
+            text = "\u001b[200~" + text + "\u001b[201~";
+        }
+        send.accept(text);
+    }
+
+    /** Copied text without terminal padding and without row joining. */
+    static String cleanCopy(String text) {
+        return cleanCopy(text, 0);
+    }
+
+    /**
+     * Copied text without the padding a terminal adds: trailing spaces on every line and the indent that all lines
+     * share (Claude Code indents its code blocks), so a copied command pastes as it was written. With columns > 0,
+     * rows the renderer wrapped by itself (the next word did not fit) are joined back into one line.
+     */
+    static String cleanCopy(String text, int columns) {
+        var raw = text.replace("\r\n", "\n").split("\n", -1);
+        for (int i = 0; i < raw.length; i++) {
+            raw[i] = raw[i].stripTrailing();
+        }
+        var lines = new java.util.ArrayList<String>();
+        boolean inFence = false;
+        String prev = null;
+        boolean prevFence = false;
+        for (var line : raw) {
+            var trimmed = line.strip();
+            boolean fence = trimmed.startsWith("```");
+            boolean fenced = inFence || fence;
+            if (fence) {
+                inFence = !inFence;
+            }
+            if (prev != null && columns > 0 && !fenced && !prevFence && joinable(prev, line, columns)) {
+                lines.set(lines.size() - 1, lines.get(lines.size() - 1) + " " + trimmed);
+            } else {
+                lines.add(line);
+            }
+            prev = line;
+            prevFence = fenced;
+        }
+        String prefix = null;
+        for (var line : lines) {
+            if (line.isEmpty()) {
+                continue;
+            }
+            var ws = leadingWhitespace(line);
+            if (prefix == null) {
+                prefix = ws;
+            } else {
+                int n = 0;
+                while (n < prefix.length() && n < ws.length() && prefix.charAt(n) == ws.charAt(n)) {
+                    n++;
+                }
+                prefix = prefix.substring(0, n);
+            }
+        }
+        int cut = prefix == null ? 0 : prefix.length();
+        var out = new StringBuilder(text.length());
+        for (int i = 0; i < lines.size(); i++) {
+            if (i > 0) {
+                out.append('\n');
+            }
+            out.append(lines.get(i).isEmpty() ? "" : lines.get(i).substring(cut));
+        }
+        return out.toString();
+    }
+
+    private static final java.util.regex.Pattern LIST_MARKER =
+            java.util.regex.Pattern.compile("^(?:[-*+]|\\d+[.)])\\s+");
+
+    private static String leadingWhitespace(String line) {
+        return line.substring(0, line.length() - line.stripLeading().length());
+    }
+
+    private static boolean startsBlock(String trimmed) {
+        return LIST_MARKER.matcher(trimmed).find() || trimmed.startsWith("#") || trimmed.startsWith(">")
+                || trimmed.startsWith("```") || trimmed.startsWith("|");
+    }
+
+    /** True when next continues prev: the first word of next would not have fitted on prev's row. */
+    private static boolean joinable(String prev, String next, int columns) {
+        var nextTrim = next.strip();
+        if (prev.isBlank() || nextTrim.isEmpty() || startsBlock(nextTrim)) {
+            return false;
+        }
+        int space = nextTrim.indexOf(' ');
+        int firstWord = space < 0 ? nextTrim.length() : space;
+        if (prev.length() + 1 + firstWord <= columns) {
+            return false;
+        }
+        var prevIndent = leadingWhitespace(prev);
+        var nextIndent = leadingWhitespace(next);
+        if (prevIndent.equals(nextIndent)) {
+            return true;
+        }
+        var marker = LIST_MARKER.matcher(prev.strip());
+        return marker.find() && nextIndent.equals(prevIndent + " ".repeat(marker.end()));
+    }
+
+    /** The selection as it would be copied, or null without one. */
+    public @Nullable String selectedCopyText() {
+        var selection = mySelection.get();
+        if (selection == null) {
+            return null;
+        }
+        Pair<Point, Point> points = selection.pointsForRun(myTermSize.getColumns());
+        var text = cleanCopy(SelectionUtil.getSelectedText(points.getFirst(), points.getSecond(), myTerminalTextBuffer),
+                myTermSize.getColumns());
+        return text.isBlank() ? null : text;
+    }
+
+    /** Adds "Run in Shell" to the context menu; the handler gets the selected text. */
+    public void setRunSelectionHandler(@Nullable Consumer<String> handler) {
+        myRunSelection = handler;
+    }
+
+    /** CR as the line separator, and no control character (ESC above all) that could reach the shell. */
+    public static String sanitizePaste(String text) {
+        var normalized = text.replace("\r\n", "\n").replace('\n', '\r');
+        var out = new StringBuilder(normalized.length());
+        for (int i = 0; i < normalized.length(); i++) {
+            char c = normalized.charAt(i);
+            if ((c >= 0x20 && c != 0x7f) || c == '\t' || c == '\r') {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     public @Nullable TermSize getTerminalSizeFromComponent() {
@@ -1884,10 +2017,19 @@ public class TerminalPanel implements TerminalDisplay, TerminalActionProvider {
                         return e != null || mySelection.get() != null;
                     }
                 }.withMnemonicKey(KeyCode.C),
+                new TerminalAction(new TerminalActionPresentation("Run in Shell", List.of()), input -> {
+                    var text = selectedCopyText();
+                    if (text != null && myRunSelection != null) {
+                        myRunSelection.accept(text);
+                        updateSelection(null, true);
+                        repaint();
+                    }
+                    return true;
+                }).withMnemonicKey(KeyCode.R).withEnabledSupplier(() -> myRunSelection != null && selectedCopyText() != null),
                 new TerminalAction(mySettingsProvider.getPasteActionPresentation(), input -> {
                     handlePaste();
                     return true;
-                }).withMnemonicKey(KeyCode.P).withEnabledSupplier(() -> getClipboardString() != null),
+                }).withMnemonicKey(KeyCode.P),
                 new TerminalAction(mySettingsProvider.getSelectAllActionPresentation(), input -> {
                     selectAll();
                     return true;

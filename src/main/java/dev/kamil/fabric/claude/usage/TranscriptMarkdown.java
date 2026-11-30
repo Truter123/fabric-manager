@@ -68,7 +68,7 @@ public final class TranscriptMarkdown {
         }
     }
 
-    private static String body(JsonNode content) {
+    static String body(JsonNode content) {
         if (content.isTextual()) {
             return content.asText().strip();
         }

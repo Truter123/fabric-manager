@@ -427,38 +427,4 @@ class GitRepoTest {
         var cmd = GitRepo.cloneCommand("--upload-pack=evil", Path.of("/tmp/t"));
         assertEquals(List.of("git", "clone", "--progress", "--", "--upload-pack=evil", "/tmp/t"), cmd);
     }
-
-    @Test
-    void addWorktreeCreatesNewBranchBesideTheRepo() throws Exception {
-        var dir = initRepo("wt-new");
-        commit(dir, "a.txt", "a", "first");
-        var repo = GitRepo.of(dir).orElseThrow();
-
-        var path = repo.addWorktree("feature/x");
-
-        assertEquals(dir.resolveSibling("wt-new-worktrees").resolve("feature-x"), path);
-        assertEquals("feature/x", git(path, "branch", "--show-current"));
-    }
-
-    @Test
-    void addWorktreeUsesExistingBranch() throws Exception {
-        var dir = initRepo("wt-existing");
-        commit(dir, "a.txt", "a", "first");
-        git(dir, "branch", "topic");
-        var repo = GitRepo.of(dir).orElseThrow();
-
-        var path = repo.addWorktree("topic");
-
-        assertEquals("topic", git(path, "branch", "--show-current"));
-    }
-
-    @Test
-    void addWorktreeRejectsInvalidName() throws Exception {
-        var dir = initRepo("wt-invalid");
-        commit(dir, "a.txt", "a", "first");
-        var repo = GitRepo.of(dir).orElseThrow();
-
-        assertThrows(GitRepo.GitException.class, () -> repo.addWorktree("bad name"));
-        assertFalse(Files.exists(dir.resolveSibling("wt-invalid-worktrees")));
-    }
 }

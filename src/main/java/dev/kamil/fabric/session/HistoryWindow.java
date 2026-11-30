@@ -1,5 +1,6 @@
 package dev.kamil.fabric.session;
 
+import dev.kamil.fabric.Clip;
 import dev.kamil.fabric.Dialogs;
 import dev.kamil.fabric.git.BranchCheckout;
 import dev.kamil.fabric.terminal.TerminalSettings;
@@ -276,7 +277,12 @@ public final class HistoryWindow {
         SplitPane.setResizableWithParent(left, false);
 
         var root = new BorderPane(split);
-        root.setBottom(Dialogs.keyHint("Ctrl+F filter   F5 refresh   Double-click worktree open session   Esc close"));
+        var hint = Dialogs.keyHint("Ctrl+F filter   Ctrl+C copy hash   F5 refresh   Double-click worktree open session   Esc close");
+        Clip.onCtrlC(table, () -> {
+            var commit = table.getSelectionModel().getSelectedItem();
+            return commit == null ? null : commit.hash();
+        }, hint);
+        root.setBottom(hint);
         root.getStyleClass().addAll("root", "history");
         return root;
     }

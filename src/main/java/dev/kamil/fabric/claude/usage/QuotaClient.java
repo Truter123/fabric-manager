@@ -25,6 +25,7 @@ public final class QuotaClient {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public static final String NOT_LOGGED_IN = "Not logged in (run claude /login)";
+    public static final String OFFLINE = "offline";
     public static final String LOGIN_EXPIRED = "Login expired — open claude to refresh";
 
     /** One limit: label, percent used, reset time (may be null) and severity (may be empty). */
@@ -39,12 +40,34 @@ public final class QuotaClient {
         }
     }
 
+    /** Status and body of the endpoint reply; the seam tests replace. */
+    record Reply(int status, String body) {
+    }
+
+    /** Sends the request; the default goes over HTTP. */
+    interface Sender {
+        Reply send(HttpRequest request) throws IOException, InterruptedException;
+    }
+
     private final Path credentials;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    private final Sender sender;
     private Quota last;
 
-    public QuotaClient(Path credentials) {
+    QuotaClient(Path credentials, Sender sender) {
         this.credentials = credentials;
+        this.sender = sender;
+    }
+
+    public QuotaClient(Path credentials) {
+        this(credentials, httpSender());
+    }
+
+    private static Sender httpSender() {
+        var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        return request -> {
+            var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            return new Reply(response.statusCode(), response.body());
+        };
     }
 
     public QuotaClient() {
@@ -72,18 +95,18 @@ public final class QuotaClient {
         try {
             var request = HttpRequest.newBuilder(ENDPOINT).timeout(Duration.ofSeconds(10))
                     .header("Authorization", "Bearer " + token).header("anthropic-beta", "oauth-2025-04-20").GET().build();
-            var response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 401) {
+            var response = sender.send(request);
+            if (response.status() == 401) {
                 return remember(Quota.error(LOGIN_EXPIRED));
             }
-            if (response.statusCode() == 200) {
+            if (response.status() == 200) {
                 var rows = parse(response.body());
                 return remember(new Quota(rows, null, false));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException e) {
-            // fall through: keep the last good snapshot
+            // fall through: stale snapshot or offline
         }
         return staleOrEmpty();
     }
@@ -94,7 +117,7 @@ public final class QuotaClient {
     }
 
     private Quota staleOrEmpty() {
-        return last == null ? Quota.error("Usage unavailable") : new Quota(last.rows(), null, true);
+        return last == null ? Quota.error(OFFLINE) : new Quota(last.rows(), null, true);
     }
 
     /** Pure parse of the endpoint body; prefers limits[], falls back to five_hour / seven_day. */

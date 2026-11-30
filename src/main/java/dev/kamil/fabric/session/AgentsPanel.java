@@ -45,7 +45,8 @@ public final class AgentsPanel extends BorderPane {
         getStyleClass().add("agents-panel");
         setPrefWidth(260);
         setMinWidth(260);
-        setMaxWidth(260);
+        // No maximum: stacked over the wider live map it fills the column; alone it stays at its preferred 260.
+        setMaxWidth(Double.MAX_VALUE);
         header.getStyleClass().add("agents-header");
         header.setPadding(new Insets(12, 12, 8, 12));
         list.getStyleClass().add("agents-list");
@@ -103,7 +104,7 @@ public final class AgentsPanel extends BorderPane {
 
     private Region row(Agent agent, TerminalTab tab) {
         var dot = new Circle(4, agent.exited()
-                ? javafx.scene.paint.Color.web("#d96b75") : SessionSidebar.runningColor(agent.activity()));
+                ? javafx.scene.paint.Color.web("#f8697a") : SessionSidebar.runningColor(agent.activity()));
         var name = new Label(agent.name());
         name.getStyleClass().add("agent-name");
         if (agent.unseen()) {
@@ -112,7 +113,7 @@ public final class AgentsPanel extends BorderPane {
         var top = new HBox(8, dot, name);
         top.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         if (agent.unseen()) {
-            var unread = new Circle(3, javafx.scene.paint.Color.web("#ff7a3d"));
+            var unread = new Circle(3, javafx.scene.paint.Color.web("#548af7"));
             var spacer = new Region();
             HBox.setHgrow(spacer, Priority.ALWAYS);
             top.getChildren().addAll(spacer, unread);

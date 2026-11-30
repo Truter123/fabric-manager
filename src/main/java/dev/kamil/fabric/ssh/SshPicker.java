@@ -28,7 +28,6 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import javafx.stage.Window;
-import dev.kamil.fabric.snippets.Fuzzy;
 
 /** Command-palette popup that picks a host from the ssh config and the hosts added in the app. */
 public final class SshPicker {
@@ -60,7 +59,7 @@ public final class SshPicker {
         list.setPrefHeight(280);
         VBox.setVgrow(list, Priority.ALWAYS);
         var hint = new Label("Enter connect   Esc close");
-        hint.getStyleClass().add("snippet-hint");
+        hint.getStyleClass().add("picker-hint");
         var spacer = new javafx.scene.layout.Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         for (var b : List.of(add, edit, remove)) {
@@ -75,13 +74,13 @@ public final class SshPicker {
         var actions = new HBox(8, add, edit, remove, spacer, showHidden);
         actions.setAlignment(Pos.CENTER_LEFT);
         var root = new VBox(8, filter, list, actions, hint);
-        root.getStyleClass().add("snippet-picker");
+        root.getStyleClass().add("picker-picker");
         root.setPadding(new Insets(10));
         root.setPrefSize(560, 380);
 
         var scene = new Scene(root);
         scene.getStylesheets().add(Dialogs.class.getResource("/app.css").toExternalForm());
-        scene.getStylesheets().add(SshPicker.class.getResource("/snippets.css").toExternalForm());
+        scene.getStylesheets().add(SshPicker.class.getResource("/picker.css").toExternalForm());
         scene.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
         stage.setScene(scene);
         stage.focusedProperty().addListener((o, was, now) -> {
@@ -300,11 +299,11 @@ public final class SshPicker {
                 return;
             }
             var name = new Label(host.alias());
-            name.getStyleClass().add("snippet-name");
+            name.getStyleClass().add("picker-name");
             var detail = new Label(host.detail());
-            detail.getStyleClass().add("snippet-preview");
+            detail.getStyleClass().add("picker-preview");
             var tag = new Label(host.fromApp() ? "app" : host.hidden() ? "config, hidden" : "config");
-            tag.getStyleClass().add("snippet-badge");
+            tag.getStyleClass().add("picker-badge");
             var row = new HBox(10, name, detail, tag);
             row.setAlignment(Pos.CENTER_LEFT);
             setGraphic(row);

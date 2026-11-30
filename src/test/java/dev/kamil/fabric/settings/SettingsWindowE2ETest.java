@@ -39,8 +39,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Drives the real Settings window controls. user.home points at a temporary folder for the test, so accounts, the
- * video cache and the Claude config browser never touch the real home; skipped without a display.
+ * Drives the real Settings window controls. user.home points at a temporary folder for the test, so accounts and the
+ * Claude config browser never touch the real home; skipped without a display.
  */
 class SettingsWindowE2ETest {
 
@@ -220,7 +220,7 @@ class SettingsWindowE2ETest {
 
     @Test
     void listsAllGroupsAndRendersEveryCellAfterRepeatedUpdates() throws Exception {
-        var expected = List.of("General", "Terminal", "Notifications", "Accounts", "Body double", "Quotes", "Claude Code");
+        var expected = List.of("General", "Terminal", "Notifications", "Accounts", "Quotes", "Claude Code");
         assertEquals(expected, fx(() -> List.copyOf(groups().getItems())));
         for (var g : expected) {
             group(g);
@@ -280,7 +280,8 @@ class SettingsWindowE2ETest {
             return null;
         });
         assertEquals(7000, settings.getInt(dev.kamil.fabric.terminal.TerminalSettings.SCROLLBACK, -1));
-        assertTrue(settings.getBoolean(dev.kamil.fabric.terminal.TerminalSettings.COPY_ON_SELECT, false));
+        assertFalse(settings.getBoolean(dev.kamil.fabric.terminal.TerminalSettings.COPY_ON_SELECT, true),
+                "copy on select is on by default, so the click turns it off");
         assertTrue(settings.getBoolean(dev.kamil.fabric.terminal.TerminalSettings.AUDIBLE_BELL, false));
     }
 
@@ -345,19 +346,7 @@ class SettingsWindowE2ETest {
     }
 
     @Test
-    void bodyDoubleAndQuotesNumbersSave() throws Exception {
-        group("Body double");
-        fx(() -> {
-            control("Cache size (MB)", TextField.class).setText("500");
-            return null;
-        });
-        assertEquals(500, settings.getInt(dev.kamil.fabric.bodydouble.VideoDownloader.CACHE_MB_KEY, -1));
-        // the cache folder lives under the temporary home
-        fx(() -> {
-            var folder = control("Cache folder", javafx.scene.layout.HBox.class);
-            assertTrue(((TextField) folder.getChildren().get(0)).getText().startsWith(dir.toString()));
-            return null;
-        });
+    void quotesNumbersSave() throws Exception {
         group("Quotes");
         fx(() -> {
             control("Change quote every (minutes)", TextField.class).setText("30");

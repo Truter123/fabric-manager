@@ -44,11 +44,8 @@ public class EscapeClosesWindowsE2ETest {
 
     @ParameterizedTest(name = "Esc closes the {0} window")
     @MethodSource({
-        "dev.kamil.fabric.notes.NotesWindowE2ETest#escapeCase",
-        "dev.kamil.fabric.tasks.TasksWindowE2ETest#escapeCase",
         "dev.kamil.fabric.quotes.QuotesWindowE2ETest#escapeCase",
         "dev.kamil.fabric.processes.ProcessesWindowE2ETest#escapeCase",
-        "dev.kamil.fabric.bodydouble.BodyDoubleWindowE2ETest#escapeCase",
         "dev.kamil.fabric.water.WaterWindowE2ETest#escapeCase",
         "dev.kamil.fabric.servers.ServersWindowE2ETest#escapeCase"
     })

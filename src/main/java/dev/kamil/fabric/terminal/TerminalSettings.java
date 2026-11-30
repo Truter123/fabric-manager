@@ -2,10 +2,14 @@ package dev.kamil.fabric.terminal;
 
 import com.techsenger.jeditermfx.core.TerminalColor;
 import com.techsenger.jeditermfx.core.TextStyle;
+import com.techsenger.jeditermfx.ui.TerminalActionPresentation;
 import com.techsenger.jeditermfx.ui.settings.DefaultSettingsProvider;
 import dev.kamil.fabric.settings.AppSettings;
 import java.util.ArrayList;
 import java.util.List;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.text.Font;
 
 /**
@@ -23,10 +27,10 @@ public final class TerminalSettings extends DefaultSettingsProvider {
 
     private static final String[] FONTS = {"JetBrains Mono", "Fira Code", "DejaVu Sans Mono", "Monospaced"};
     private static final int FONT_SIZE = 14;
-    private static final TerminalColor FOREGROUND = TerminalColor.rgb(0xd8, 0xdb, 0xe2);
-    private static final TerminalColor BACKGROUND = TerminalColor.rgb(0x11, 0x13, 0x18);
-    private static final TerminalColor ACCENT = TerminalColor.rgb(0x7a, 0xa2, 0xf7);
-    private static final TerminalColor SELECTION = TerminalColor.rgb(0x33, 0x46, 0x7c);
+    private static final TerminalColor FOREGROUND = TerminalColor.rgb(0xce, 0xd0, 0xd6);
+    private static final TerminalColor BACKGROUND = TerminalColor.rgb(0x19, 0x1a, 0x1c);
+    private static final TerminalColor ACCENT = TerminalColor.rgb(0x6b, 0x9b, 0xfa);
+    private static final TerminalColor SELECTION = TerminalColor.rgb(0x21, 0x42, 0x83);
     private static final TerminalColor MATCH = TerminalColor.rgb(0xe0, 0xaf, 0x68);
 
     private final AppSettings settings;
@@ -143,9 +147,40 @@ public final class TerminalSettings extends DefaultSettingsProvider {
         return settings.getBoolean(AUDIBLE_BELL, false);
     }
 
+    private static final boolean MAC = System.getProperty("os.name", "").toLowerCase().contains("mac");
+    private static final boolean LINUX = System.getProperty("os.name", "").toLowerCase().contains("linux");
+
+    /** Plain Ctrl+C copies a selection and still sends ^C without one (TerminalPanel.handleCopy). */
+    @Override
+    public TerminalActionPresentation getCopyActionPresentation() {
+        if (MAC) {
+            return super.getCopyActionPresentation();
+        }
+        return new TerminalActionPresentation("Copy", List.of(
+                new KeyCodeCombination(KeyCode.C, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN),
+                new KeyCodeCombination(KeyCode.INSERT, KeyCombination.CONTROL_DOWN),
+                new KeyCodeCombination(KeyCode.C, KeyCombination.CONTROL_DOWN)));
+    }
+
+    /** No plain Ctrl+V: Claude Code uses it to paste an image. */
+    @Override
+    public TerminalActionPresentation getPasteActionPresentation() {
+        if (MAC) {
+            return super.getPasteActionPresentation();
+        }
+        return new TerminalActionPresentation("Paste", List.of(
+                new KeyCodeCombination(KeyCode.V, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN),
+                new KeyCodeCombination(KeyCode.INSERT, KeyCombination.SHIFT_DOWN)));
+    }
+
+    @Override
+    public boolean emulateX11CopyPaste() {
+        return LINUX;
+    }
+
     @Override
     public boolean copyOnSelect() {
-        return settings.getBoolean(COPY_ON_SELECT, false);
+        return settings.getBoolean(COPY_ON_SELECT, true);
     }
 
     private static Font pickFont(String chosen, float size) {

@@ -1,5 +1,6 @@
 package dev.kamil.fabric.servers;
 
+import dev.kamil.fabric.Clip;
 import dev.kamil.fabric.Dialogs;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -144,7 +145,12 @@ public final class ServersWindow {
         VBox.setVgrow(split, Priority.ALWAYS);
         empty.getStyleClass().add("history-meta");
         empty.setWrapText(true);
-        var root = new VBox(10, bar, empty, split, Dialogs.keyHint("Esc close"));
+        var hint = Dialogs.keyHint("Ctrl+C copy host   Esc close");
+        Clip.onCtrlC(list, () -> {
+            var server = list.getSelectionModel().getSelectedItem();
+            return server == null ? null : server.alias();
+        }, hint);
+        var root = new VBox(10, bar, empty, split, hint);
         root.setPadding(new Insets(14));
         var scene = new Scene(root, 900, 520);
         scene.getStylesheets().add(ServersWindow.class.getResource("/app.css").toExternalForm());
@@ -189,10 +195,10 @@ public final class ServersWindow {
                     colourStyle = "";
                 } else {
                     colourStyle = "-fx-text-fill: " + switch (AppState.valueOf(item)) {
-                        case UP -> "#4caf50";
-                        case DEGRADED -> "#ffb300";
-                        case DOWN -> "#e5534b";
-                        case UNKNOWN -> "#888888";
+                        case UP -> "#73bd79";
+                        case DEGRADED -> "#e2b85c";
+                        case DOWN -> "#f8697a";
+                        case UNKNOWN -> "#a2a5ad";
                     } + "; -fx-font-weight: bold;";
                 }
                 applyStyle();
@@ -203,10 +209,10 @@ public final class ServersWindow {
 
     private static Color color(ServersSummary.Dot dot) {
         return switch (dot) {
-            case GREEN -> Color.web("#4caf50");
-            case AMBER -> Color.web("#ffb300");
-            case RED -> Color.web("#e5534b");
-            case GREY -> Color.web("#888888");
+            case GREEN -> Color.web("#73bd79");
+            case AMBER -> Color.web("#e2b85c");
+            case RED -> Color.web("#f8697a");
+            case GREY -> Color.web("#a2a5ad");
         };
     }
 

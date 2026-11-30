@@ -1,14 +1,12 @@
 package dev.kamil.fabric.settings;
 
 import dev.kamil.fabric.Dialogs;
-import dev.kamil.fabric.bodydouble.VideoDownloader;
 import dev.kamil.fabric.quotes.QuoteBar;
 import dev.kamil.fabric.claude.ClaudeSettingsWindow;
 import dev.kamil.fabric.claude.Notifier;
 import dev.kamil.fabric.session.Account;
 import dev.kamil.fabric.settings.SettingsSearch.Entry;
 import dev.kamil.fabric.terminal.TerminalSettings;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,11 +47,11 @@ public final class SettingsWindow {
     static final String TERMINAL = "Terminal";
     static final String NOTIFICATIONS = "Notifications";
     static final String ACCOUNTS = "Accounts";
-    static final String BODY_DOUBLE = "Body double";
     static final String QUOTES = "Quotes";
     static final String CLAUDE = "Claude Code";
 
     public static final String SHOW_AGENTS = "general.showAgents";
+    public static final String SHOW_LIVE_MAP = "general.showLiveMap";
 
     private static SettingsWindow current;
 
@@ -66,7 +64,7 @@ public final class SettingsWindow {
     private final Path home;
     private Path directory;
     private Account account;
-    private final List<String> groups = List.of(GENERAL, TERMINAL, NOTIFICATIONS, ACCOUNTS, BODY_DOUBLE, QUOTES, CLAUDE);
+    private final List<String> groups = List.of(GENERAL, TERMINAL, NOTIFICATIONS, ACCOUNTS, QUOTES, CLAUDE);
     private final List<Row> rows = new ArrayList<>();
     private final TextField search = new TextField();
     private final ListView<String> groupList = new ListView<>();
@@ -236,7 +234,7 @@ public final class SettingsWindow {
 
     private List<String> keysOf(String group) {
         return switch (group) {
-            case GENERAL -> List.of(SHOW_AGENTS);
+            case GENERAL -> List.of(SHOW_AGENTS, SHOW_LIVE_MAP);
             case TERMINAL -> List.of(TerminalSettings.FONT_FAMILY, TerminalSettings.FONT_SIZE_KEY,
                     TerminalSettings.SCROLLBACK, TerminalSettings.COPY_ON_SELECT, TerminalSettings.AUDIBLE_BELL);
             case NOTIFICATIONS -> List.of(Notifier.DESKTOP, Notifier.SOUND, Notifier.NEEDS_INPUT, Notifier.FINISHED);
@@ -246,7 +244,6 @@ public final class SettingsWindow {
                 keys.add(Account.WORK_FOLDER_KEY);
                 yield keys;
             }
-            case BODY_DOUBLE -> List.of(VideoDownloader.CACHE_MB_KEY);
             case QUOTES -> List.of(QuoteBar.INTERVAL_KEY);
             default -> List.of();
         };
@@ -263,13 +260,15 @@ public final class SettingsWindow {
         rows.clear();
         rows.add(bool(GENERAL, SHOW_AGENTS, true, "Show Agents panel on start",
                 "Agents panel on the right when the app starts (Ctrl+Shift+A toggles it later)."));
+        rows.add(bool(GENERAL, SHOW_LIVE_MAP, false, "Show Live map on start",
+                "Live map on the right when the app starts (Ctrl+Shift+L toggles it later)."));
 
         rows.add(fontRow());
         rows.add(intRow(TERMINAL, TerminalSettings.FONT_SIZE_KEY, 14, 6, 72, "Size",
                 "Font size in points, 6 to 72. Applies to new tabs."));
         rows.add(intRow(TERMINAL, TerminalSettings.SCROLLBACK, TerminalSettings.DEFAULT_SCROLLBACK, 100, 1_000_000,
                 "Scrollback", "Lines kept above the screen, 100 to 1000000. Applies to new tabs."));
-        rows.add(bool(TERMINAL, TerminalSettings.COPY_ON_SELECT, false, "Copy on select",
+        rows.add(bool(TERMINAL, TerminalSettings.COPY_ON_SELECT, true, "Copy on select",
                 "Copy the selected text to the clipboard as soon as you select it. Applies to new tabs."));
         rows.add(bool(TERMINAL, TerminalSettings.AUDIBLE_BELL, false, "Audible bell",
                 "Play a sound on the terminal bell. Applies to new tabs."));
@@ -287,11 +286,6 @@ public final class SettingsWindow {
             rows.add(accountLabelRow(a));
         }
         rows.add(workFolderRow());
-
-        rows.add(cacheFolderRow());
-        rows.add(intRow(BODY_DOUBLE, VideoDownloader.CACHE_MB_KEY, VideoDownloader.DEFAULT_CACHE_MB, 100, 1_000_000,
-                "Cache size (MB)", "Oldest videos are deleted after a download when the cache is larger."));
-        rows.add(clearCacheRow());
 
         rows.add(intRow(QUOTES, QuoteBar.INTERVAL_KEY, QuoteBar.DEFAULT_INTERVAL_MINUTES, 1, 1440,
                 "Change quote every (minutes)", "How long one quote stays before the next one appears."));
@@ -417,35 +411,6 @@ public final class SettingsWindow {
         });
         return row(ACCOUNTS, "Work folder", "New projects under this folder start with the work account. "
                 + "Applies to projects opened from now on.", new HBox(8, field, choose), true);
-    }
-
-    private Row cacheFolderRow() {
-        var dir = VideoDownloader.defaultCacheDir();
-        var field = new TextField(dir.toString());
-        field.setEditable(false);
-        HBox.setHgrow(field, Priority.ALWAYS);
-        var open = new Button("Open folder");
-        open.setOnAction(e -> {
-            try {
-                new ProcessBuilder("xdg-open", dir.toString()).start();
-            } catch (IOException ex) {
-                Dialogs.error(stage, "Cannot open the folder", "xdg-open failed: " + ex.getMessage());
-            }
-        });
-        return row(BODY_DOUBLE, "Cache folder", "Downloaded videos live here.", new HBox(8, field, open), true);
-    }
-
-    private Row clearCacheRow() {
-        var clear = new Button("Clear cache");
-        clear.setOnAction(e -> {
-            if (Dialogs.confirm(stage, "Clear the video cache?",
-                    "All downloaded videos are deleted; they download again when played.", "Clear")) {
-                var freed = VideoDownloader.clearCache(VideoDownloader.defaultCacheDir());
-                System.err.println("Video cache cleared: " + freed / (1024 * 1024) + " MB");
-                flash();
-            }
-        });
-        return row(BODY_DOUBLE, "Clear cache", "Deletes every downloaded video.", clear, true);
     }
 
     private Row claudeRow() {

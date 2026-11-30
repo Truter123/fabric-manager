@@ -68,7 +68,13 @@ class ProcessesWindowE2ETest {
         final List<String> actions = new CopyOnWriteArrayList<>();
         volatile String actionResult;
         volatile int lists;
+        volatile int skipped;
         volatile CountDownLatch actionGate = new CountDownLatch(0);
+
+        @Override
+        public int skipped() {
+            return skipped;
+        }
 
         @Override
         public Listing list() {
@@ -404,6 +410,19 @@ class ProcessesWindowE2ETest {
 
     private static Button toolbarButtonOnFx(String text) throws Exception {
         return fx(() -> toolbarButton(text));
+    }
+
+    @Test
+    void unreadableCountIsShownOnlyAboveZero() throws Exception {
+        assertFalse(fx(() -> ((Label) root().lookup("#unreadable")).isVisible()));
+        docker.skipped = 3;
+        fire(toolbarButtonOnFx("Refresh"));
+        await(() -> "3 hidden (could not be read)".equals(((Label) root().lookup("#unreadable")).getText()));
+        assertTrue(fx(() -> ((Label) root().lookup("#unreadable")).isVisible()));
+        docker.skipped = 0;
+        fire(toolbarButtonOnFx("Refresh"));
+        await(() -> ((Label) root().lookup("#unreadable")).getText().isEmpty());
+        assertFalse(fx(() -> ((Label) root().lookup("#unreadable")).isVisible()));
     }
 
     @Test
