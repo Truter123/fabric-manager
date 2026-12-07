@@ -1,6 +1,6 @@
 # FabricManager
 
-Tabbed JavaFX terminal for Claude Code, Codex, Gemini, Aider or any CLI. Java 25, JavaFX 25.0.4,
+Tabbed JavaFX terminal for Claude Code, Codex, Gemini, Antigravity (`agy`), Aider or any CLI. Java 25, JavaFX 25.0.4,
 [JediTermFX](https://github.com/techsenger/jeditermfx) 1.1.0 (JavaFX Canvas port of JetBrains JediTerm),
 [pty4j](https://github.com/JetBrains/pty4j) 0.14.0.
 

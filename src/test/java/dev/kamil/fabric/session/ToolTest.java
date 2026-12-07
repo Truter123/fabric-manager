@@ -30,6 +30,13 @@ class ToolTest {
     }
 
     @Test
+    void antigravityRunsAgy() throws IOException {
+        fake("agy", true);
+        assertEquals(List.of(new Tool("antigravity", "agy"), Tool.SHELL), Tool.available(tmp.toString()));
+        assertEquals("agy", Tool.byName("antigravity").orElseThrow().command());
+    }
+
+    @Test
     void shellAlwaysIncluded() {
         assertEquals(List.of(Tool.SHELL), Tool.available(tmp.toString()));
         assertEquals(List.of(Tool.SHELL), Tool.available(null));

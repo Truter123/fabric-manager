@@ -4,13 +4,24 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** A CLI that runs in a tab. A null or empty command means a plain login shell. */
 public record Tool(String name, String command) {
 
-    private static final List<String> BUILT_IN = List.of("claude", "codex", "gemini", "aider");
+    /** Built-in tools in picker order: name shown in the app → command started in the tab. */
+    private static final Map<String, String> BUILT_IN = new LinkedHashMap<>();
+
+    static {
+        BUILT_IN.put("claude", "claude");
+        BUILT_IN.put("codex", "codex");
+        BUILT_IN.put("gemini", "gemini");
+        BUILT_IN.put("antigravity", "agy");
+        BUILT_IN.put("aider", "aider");
+    }
     public static final Tool SHELL = new Tool("shell", null);
 
     public boolean isShell() {
@@ -54,11 +65,11 @@ public record Tool(String name, String command) {
 
     static List<Tool> available(String pathEnv) {
         var result = new ArrayList<Tool>();
-        for (var name : BUILT_IN) {
-            if (onPath(name, pathEnv)) {
-                result.add(new Tool(name, name));
+        BUILT_IN.forEach((name, command) -> {
+            if (onPath(command, pathEnv)) {
+                result.add(new Tool(name, command));
             }
-        }
+        });
         result.add(SHELL);
         return result;
     }
@@ -76,7 +87,7 @@ public record Tool(String name, String command) {
         if ("shell".equals(name)) {
             return Optional.of(SHELL);
         }
-        return BUILT_IN.contains(name) ? Optional.of(new Tool(name, name)) : Optional.empty();
+        return Optional.ofNullable(BUILT_IN.get(name)).map(command -> new Tool(name, command));
     }
 
     static boolean onPath(String command) {
